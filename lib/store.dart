@@ -23,6 +23,7 @@ class Module {
 }
 
 String today() => DateTime.now().toString().substring(0, 10);
+
 String nowTime() {
   final now = DateTime.now();
   return '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -43,7 +44,11 @@ class Store extends ChangeNotifier {
   static final Store i = Store._();
   String role = '', uid = '';
 
-  static const users = {'admin': 'admin123', 'warden': 'warden123', 'guard': 'guard123'};
+  static const users = {
+    'admin': 'admin123',
+    'warden': 'warden123',
+    'guard': 'guard123',
+  };
 
   static const access = <String, List<String>>{
     'warden': ['students', 'rooms', 'attendance', 'complaints', 'notices', 'food'],
@@ -268,7 +273,6 @@ class Store extends ChangeNotifier {
     return null;
   }
 
-  /// Helper to match records belonging to a student (supports "ID - Name", "ID", or "Name")
   bool matchesStudent(String? fieldVal, Rec student) {
     if (fieldVal == null || fieldVal.isEmpty) return false;
     final f = fieldVal.trim().toLowerCase();
@@ -277,7 +281,8 @@ class Store extends ChangeNotifier {
     return f == sid || f == name || f.startsWith('$sid -') || f.contains(sid);
   }
 
-  List<String> get registeredStudentLabels => mods['students']!.rows.map((s) => '${s['sid']} - ${s['name']}').toList();
+  List<String> get registeredStudentLabels =>
+      mods['students']!.rows.map((s) => '${s['sid']} - ${s['name']}').toList();
 
   List<String> get allPersonLabels => [
         ...mods['students']!.rows.map((s) => '${s['sid']} - ${s['name']} (Student)'),
@@ -286,7 +291,6 @@ class Store extends ChangeNotifier {
 
   static const _netError = 'Cannot reach the server. Check your internet connection.';
 
-  /// Fast login without artificial delay or blocking stream wait
   Future<String?> login(String u, String p) async {
     u = u.trim();
     if (users[u] == p) {
@@ -302,7 +306,6 @@ class Store extends ChangeNotifier {
         return 'Wrong ID/username or password';
       }
 
-      // Check in-memory students first for instant transition
       if (mods['students']!.rows.any((r) => r['sid'] == u)) {
         role = 'student';
         uid = u;
@@ -310,7 +313,6 @@ class Store extends ChangeNotifier {
         return null;
       }
 
-      // Direct query if memory cache hasn't finished initial sync yet
       final stuQuery = await _db.collection('students').where('sid', isEqualTo: u).limit(1).get();
       if (stuQuery.docs.isNotEmpty) {
         role = 'student';
@@ -336,7 +338,6 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Admin password management
   Future<String> getStudentPassword(String sid) async {
     try {
       final d = await _db.collection('passwords').doc(_pid(sid)).get();
@@ -350,24 +351,20 @@ class Store extends ChangeNotifier {
     await _db.collection('passwords').doc(_pid(sid)).set({'p': newPass.trim()});
   }
 
-  /// Student self-registration with strict duplicate ID check
   Future<String?> register(Rec r, String password) async {
     final id = r['sid']!.trim();
     if (id.isEmpty) return 'Student ID is required';
     if (users.containsKey(id)) return 'This ID is reserved';
 
     try {
-      // Check active students
       final existingStu = await _db.collection('students').where('sid', isEqualTo: id).limit(1).get();
       if (existingStu.docs.isNotEmpty) {
         return 'This Student ID is already registered and active.';
       }
-      // Check pending/approved requests
       final existingReq = await _db.collection('requests').where('sid', isEqualTo: id).get();
       if (existingReq.docs.any((d) => d.data()['status'] != 'Rejected')) {
         return 'A registration request with this Student ID already exists.';
       }
-      // Remove previously rejected request if re-applying
       for (final d in existingReq.docs) {
         await _db.collection('requests').doc(d.id).delete();
       }
@@ -389,7 +386,8 @@ class Store extends ChangeNotifier {
       _save(mods['rooms']!, rm);
     }
     _create(mods['students']!, {
-      for (final k in ['sid', 'name', 'age', 'gender', 'phone', 'address', 'guardian', 'dept', 'semester']) k: req[k] ?? '',
+      for (final k in ['sid', 'name', 'age', 'gender', 'phone', 'address', 'guardian', 'dept', 'semester'])
+        k: req[k] ?? '',
       'room': room,
     });
     req['status'] = 'Approved';
@@ -418,7 +416,6 @@ class Store extends ChangeNotifier {
   List<Rec> studentsInRoom(String roomNo) =>
       mods['students']!.rows.where((s) => (s['room'] ?? '').trim() == roomNo.trim()).toList();
 
-  /// Assign or change student's room safely
   String? updateStudentRoom(Rec student, String newRoom) {
     final oldRoom = (student['room'] ?? '').trim();
     newRoom = newRoom.trim();
@@ -444,7 +441,6 @@ class Store extends ChangeNotifier {
     return null;
   }
 
-  /// Auto-generate monthly room rent bills for all students with assigned rooms
   int generateMonthlyBills(String monthLabel) {
     int created = 0;
     for (final stu in mods['students']!.rows) {
@@ -519,9 +515,8 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Build notifications feed based on current user role
-  List> get notifications {
-    final list = >[];
+  List<Rec> get notifications {
+    final list = <Rec>[];
     if (role == 'student' && me != null) {
       for (final nItem in mods['notices']!.rows) {
         if (nItem['target'] != 'Staff') {
@@ -538,7 +533,9 @@ class Store extends ChangeNotifier {
           list.add({
             'type': pItem['status'] == 'Paid' ? 'Payment Receipt' : 'Payment Due',
             'title': '${pItem['month']} — ৳${pItem['amount']} (${pItem['status']})',
-            'body': pItem['status'] == 'Paid' ? 'Paid via ${pItem['method']} on ${pItem['date']}' : 'Due amount: ৳${pItem['due']}',
+            'body': pItem['status'] == 'Paid'
+                ? 'Paid via ${pItem['method']} on ${pItem['date']}'
+                : 'Due amount: ৳${pItem['due']}',
             'date': pItem['date']!.isEmpty ? today() : pItem['date']!,
           });
         }
