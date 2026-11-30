@@ -4,7 +4,9 @@ import 'main.dart';
 
 String _greet() {
   final h = DateTime.now().hour;
-  return h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
 }
 
 class ActionTile extends StatelessWidget {
@@ -29,7 +31,10 @@ class ActionTile extends StatelessWidget {
                 Container(
                   width: 48,
                   height: 48,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), gradient: LinearGradient(colors: [color, shade(color)])),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    gradient: LinearGradient(colors: [color, shade(color)]),
+                  ),
                   child: Icon(icon, color: Colors.white),
                 ),
                 const Spacer(),
@@ -59,7 +64,9 @@ class StudentHome extends StatelessWidget {
           final studentLabel = '${me['sid']} - $name';
           final myPayments = s.mods['payments']!.rows.where((r) => s.matchesStudent(r['student'], me)).toList();
           final dues = myPayments.where((r) => r['status'] == 'Unpaid').fold(0, (a, r) => a + n(r['due']));
-          final open = s.mods['complaints']!.rows.where((r) => s.matchesStudent(r['student'], me) && r['status'] != 'Resolved').length;
+          final open = s.mods['complaints']!.rows
+              .where((r) => s.matchesStudent(r['student'], me) && r['status'] != 'Resolved')
+              .length;
           final room = me['room']!.isEmpty ? 'Pending' : me['room']!;
           final notifCount = s.notifications.length;
 
@@ -67,7 +74,14 @@ class StudentHome extends StatelessWidget {
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 4),
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [col, shade(col)])),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [col, shade(col)],
+                    ),
+                  ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Icon(ic, color: Colors.white70, size: 20),
                     const SizedBox(height: 14),
@@ -90,7 +104,8 @@ class StudentHome extends StatelessWidget {
                 () => go(c, ModulePage(s.mods['complaints']!, title: 'My Requests', addTitle: 'New request', filter: (r) => s.matchesStudent(r['student'], me), canDelete: false, formKeys: const ['type', 'details'], preset: {'student': studentLabel, 'status': 'Pending', 'solution': ''}))),
             ActionTile('Notices', 'Hostel announcements', Icons.campaign_rounded, modColor['notices']!,
                 () => go(c, ModulePage(s.mods['notices']!, title: 'Notice Board', filter: (r) => r['target'] != 'Staff', canAdd: false, canDelete: false))),
-            ActionTile('My Profile', 'Details, meals & room', Icons.person_rounded, const Color(0xFF4F46E5), () => go(c, const ProfilePage())),
+            ActionTile('My Profile', 'Details, meals & room', Icons.person_rounded, const Color(0xFF4F46E5),
+                () => go(c, const ProfilePage())),
           ];
 
           return Scaffold(
@@ -142,11 +157,21 @@ class StudentHome extends StatelessWidget {
                   ])),
                 ),
               ),
-              const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 20, 20, 10), child: Text('Services', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)))),
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(20, 20, 20, 10),
+                  child: Text('Services', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                ),
+              ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
                 sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 200, mainAxisSpacing: 14, crossAxisSpacing: 14, childAspectRatio: 1.05),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 200,
+                    mainAxisSpacing: 14,
+                    crossAxisSpacing: 14,
+                    childAspectRatio: 1.05,
+                  ),
                   delegate: SliverChildBuilderDelegate((c, i) => Reveal(i: i, tiles[i]), childCount: tiles.length),
                 ),
               ),
@@ -184,7 +209,14 @@ class ProfilePage extends StatelessWidget {
           appBar: AppBar(title: const Text('My Profile')),
           body: ListView(padding: const EdgeInsets.all(16), children: [
             Center(
-              child: CircleAvatar(radius: 42, backgroundColor: navy, child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(color: amber, fontSize: 34, fontWeight: FontWeight.w800))),
+              child: CircleAvatar(
+                radius: 42,
+                backgroundColor: navy,
+                child: Text(
+                  name.isEmpty ? '?' : name[0].toUpperCase(),
+                  style: const TextStyle(color: amber, fontSize: 34, fontWeight: FontWeight.w800),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             Center(child: Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
@@ -195,7 +227,10 @@ class ProfilePage extends StatelessWidget {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                 child: ListTile(
                   title: Text(e.value, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                  subtitle: Text((me[e.key] ?? '').isEmpty ? (e.key == 'room' ? 'Not assigned yet' : '—') : me[e.key]!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  subtitle: Text(
+                    (me[e.key] ?? '').isEmpty ? (e.key == 'room' ? 'Not assigned yet' : '—') : me[e.key]!,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
             const SizedBox(height: 16),
@@ -204,7 +239,10 @@ class ProfilePage extends StatelessWidget {
             if (myMeals.isEmpty)
               const Card(
                 elevation: 0,
-                child: Padding(padding: EdgeInsets.all(16), child: Text('No meals recorded under your ID yet.', style: TextStyle(color: Colors.grey))),
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('No meals recorded under your ID yet.', style: TextStyle(color: Colors.grey)),
+                ),
               )
             else
               for (final meal in myMeals)
@@ -212,7 +250,10 @@ class ProfilePage extends StatelessWidget {
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   child: ListTile(
-                    leading: const CircleAvatar(backgroundColor: Color(0xFFFFEDD5), child: Icon(Icons.restaurant_rounded, color: Color(0xFFF97316))),
+                    leading: const CircleAvatar(
+                      backgroundColor: Color(0xFFFFEDD5),
+                      child: Icon(Icons.restaurant_rounded, color: Color(0xFFF97316)),
+                    ),
                     title: Text('${meal['meal']} — ${meal['menu']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text('${meal['date']} • Cost: ৳${meal['cost']}'),
                     trailing: badge(meal),
@@ -299,7 +340,10 @@ class _RegisterPageState extends State<RegisterPage> {
           SizedBox(height: 10),
           Text('Request sent!', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           SizedBox(height: 6),
-          Text('Admin will review your registration. You can log in with your Student ID once it is approved.', textAlign: TextAlign.center),
+          Text(
+            'Admin will review your registration. You can log in with your Student ID once it is approved.',
+            textAlign: TextAlign.center,
+          ),
         ]),
         actions: [
           TextButton(
@@ -324,7 +368,13 @@ class _RegisterPageState extends State<RegisterPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 460),
                   child: Column(children: [
-                    Align(alignment: Alignment.centerLeft, child: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white))),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                      ),
+                    ),
                     const Logo(size: 64),
                     const SizedBox(height: 10),
                     const Text('Student Registration', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
@@ -338,26 +388,51 @@ class _RegisterPageState extends State<RegisterPage> {
                           for (final f in fields)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
-                              child: TextField(controller: ctl[f.k], keyboardType: f.num ? TextInputType.number : null, decoration: _dec(f.label, f.icon)),
+                              child: TextField(
+                                controller: ctl[f.k],
+                                keyboardType: f.num ? TextInputType.number : null,
+                                decoration: _dec(f.label, f.icon),
+                              ),
                             ),
                           const Text('Gender', style: TextStyle(fontWeight: FontWeight.w600)),
                           const SizedBox(height: 6),
-                          Wrap(spacing: 8, children: [for (final g in ['Male', 'Female']) ChoiceChip(label: Text(g), selected: gender == g, onSelected: (_) => setState(() => gender = g))]),
+                          Wrap(spacing: 8, children: [
+                            for (final g in ['Male', 'Female'])
+                              ChoiceChip(
+                                label: Text(g),
+                                selected: gender == g,
+                                onSelected: (_) => setState(() => gender = g),
+                              )
+                          ]),
                           const SizedBox(height: 14),
                           TextField(
                             controller: pw,
                             obscureText: hide,
-                            decoration: _dec('Password (min 6)', Icons.lock_rounded, suffix: IconButton(icon: Icon(hide ? Icons.visibility_rounded : Icons.visibility_off_rounded), onPressed: () => setState(() => hide = !hide))),
+                            decoration: _dec(
+                              'Password (min 6)',
+                              Icons.lock_rounded,
+                              suffix: IconButton(
+                                icon: Icon(hide ? Icons.visibility_rounded : Icons.visibility_off_rounded),
+                                onPressed: () => setState(() => hide = !hide),
+                              ),
+                            ),
                           ),
                           const SizedBox(height: 12),
                           TextField(controller: pw2, obscureText: hide, decoration: _dec('Confirm password', Icons.lock_outline_rounded)),
-                          if (err != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err!, style: const TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w600))),
+                          if (err != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(err!, style: const TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w600)),
+                            ),
                           const SizedBox(height: 18),
                           SizedBox(
                             width: double.infinity,
                             height: 52,
                             child: FilledButton(
-                              style: FilledButton.styleFrom(backgroundColor: navy, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: navy,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
                               onPressed: submitting ? null : _submit,
                               child: submitting
                                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
