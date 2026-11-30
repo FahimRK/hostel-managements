@@ -1,0 +1,42 @@
+name: Deploy Web
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter create . --platforms=web
+      - run: flutter pub get
+      - name: SEU Hostel icon + title
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
+          convert assets/icon.png -resize 64x64 web/favicon.png
+          convert assets/icon.png -resize 192x192 web/icons/Icon-192.png
+          convert assets/icon.png -resize 512x512 web/icons/Icon-512.png
+          cp web/icons/Icon-192.png web/icons/Icon-maskable-192.png
+          cp web/icons/Icon-512.png web/icons/Icon-maskable-512.png
+          sed -i 's/hostel_management/SEU Hostel/g; s/A new Flutter project\./SEU Hostel Management System/g' web/index.html web/manifest.json
+      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: deployment
+        uses: actions/deploy-pages@v4
