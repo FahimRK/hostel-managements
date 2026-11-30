@@ -112,8 +112,9 @@ class Store extends ChangeNotifier {
         Field('date', 'Date', kind: FieldKind.date),
         Field('meal', 'Meal', options: ['Breakfast', 'Lunch', 'Dinner']),
         Field('menu', 'Food items'),
-        Field('cost', 'Cost', kind: FieldKind.number),
-        Field('status', 'Meal status', options: ['Served', 'Pending']),
+        Field('cost', 'Cost (৳)', kind: FieldKind.number),
+        Field('status', 'Payment status', options: ['Unpaid', 'Paid']),
+        Field('method', 'Payment method', options: ['Cash', 'bKash', 'Nagad', 'Card']),
       ], 'menu', (r) => '${r['student']} • ${r['meal']} (${r['date']}) • ৳${r['cost']}'),
       Module('staff', 'Staff', Icons.badge_rounded, const [
         Field('sid', 'Staff ID'),
@@ -182,7 +183,7 @@ class Store extends ChangeNotifier {
 
   Future<void> _seedIfNeeded() async {
     try {
-      final flag = _db.collection('meta').doc('seeded_v2');
+      final flag = _db.collection('meta').doc('seeded_v3');
       if ((await flag.get()).exists) return;
       var ts = DateTime.now().millisecondsSinceEpoch;
       final seed = <String, List<Rec>>{
@@ -192,7 +193,7 @@ class Store extends ChangeNotifier {
         ],
         'students': [
           {
-            'sid': '2024100000196',
+            'sid': '2211221122',
             'name': 'Md Fahim Rahman Khan',
             'age': '21',
             'gender': 'Male',
@@ -219,11 +220,11 @@ class Store extends ChangeNotifier {
           }
         ],
         'payments': [
-          {'student': '2024100000196 - Md Fahim Rahman Khan', 'month': 'October 2026', 'amount': '3500', 'due': '0', 'status': 'Paid', 'method': 'bKash', 'date': '2026-10-05'},
-          {'student': '2024100000196 - Md Fahim Rahman Khan', 'month': 'November 2026', 'amount': '3500', 'due': '3500', 'status': 'Unpaid', 'method': 'Cash', 'date': ''},
+          {'student': '2211221122 - Md Fahim Rahman Khan', 'month': 'October 2026', 'amount': '3500', 'due': '0', 'status': 'Paid', 'method': 'bKash', 'date': '2026-10-05'},
+          {'student': '2211221122 - Md Fahim Rahman Khan', 'month': 'November 2026', 'amount': '3500', 'due': '3500', 'status': 'Unpaid', 'method': 'Cash', 'date': ''},
         ],
         'food': [
-          {'student': '2024100000196 - Md Fahim Rahman Khan', 'date': today(), 'meal': 'Lunch', 'menu': 'Rice, chicken curry, dal', 'cost': '80', 'status': 'Served'}
+          {'student': '2211221122 - Md Fahim Rahman Khan', 'date': today(), 'meal': 'Lunch', 'menu': 'Rice, chicken curry, dal', 'cost': '80', 'status': 'Unpaid', 'method': 'Cash'}
         ],
         'notices': [
           {'title': 'Welcome to SEU Hostel', 'date': today(), 'target': 'Everyone', 'pinned': 'Yes', 'expiry': '', 'body': 'Gate closes at 10:00 PM sharp every night. Contact the warden for late entry.'}
@@ -235,11 +236,11 @@ class Store extends ChangeNotifier {
       final batch = _db.batch();
       seed.forEach((col, rows) {
         for (var i = 0; i < rows.length; i++) {
-          batch.set(_db.collection(col).doc('seed_v2_$i'), {...rows[i], 'ts': '${ts++}'});
+          batch.set(_db.collection(col).doc('seed_v3_$i'), {...rows[i], 'ts': '${ts++}'});
         }
       });
-      batch.set(_db.collection('passwords').doc('2024100000196'), {'p': 'student123'});
-      batch.set(_db.collection('passwords').doc('2024200000089'), {'p': 'student123'});
+      batch.set(_db.collection('passwords').doc('2211221122'), {'p': '123456'});
+      batch.set(_db.collection('passwords').doc('2024200000089'), {'p': '123456'});
       batch.set(flag, {'at': DateTime.now().toIso8601String()});
       await batch.commit();
     } catch (e) {
@@ -472,6 +473,19 @@ class Store extends ChangeNotifier {
   }
 
   String? add(Module m, Rec r) {
+    if (m.id == 'rooms') {
+      final no = (r['no'] ?? '').trim();
+      if (no.isEmpty) return 'Room number is required';
+      if (_room(no) != null) return 'Room $no already exists';
+      final tot = n(r['total']);
+      if (tot <= 0) return 'Total seats must be at least 1';
+      if ((r['free'] ?? '').trim().isEmpty) {
+        r['free'] = '$tot';
+      }
+    }
+    if (m.id == 'visitors') {
+      r['status'] = (r['exit'] ?? '').trim().isEmpty ? 'Inside' : 'Visited';
+    }
     if (m.id == 'students') {
       final sid = r['sid']!.trim();
       if (sid.isEmpty) return 'Student ID is required';
@@ -515,9 +529,53 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Role-filtered notifications:
+  /// - Guard: Visitors/Security + Notices (No payment notifications)
+  /// - Warden: Food/Meals + Notices (No payment notifications)
+  /// - Student: Notices + Personal Payments + Personal Meals
+  /// - Admin: Notices + Payments
   List<Rec> get notifications {
     final list = <Rec>[];
-    if (role == 'student' && me != null) {
+    if (role == 'guard') {
+      for (final v in mods['visitors']!.rows.take(15)) {
+        final visited = (v['status'] == 'Visited' || (v['exit'] ?? '').isNotEmpty);
+        list.add({
+          'type': 'Security',
+          'title': '${v['name']} (${visited ? 'Visited ✓' : 'Inside'})',
+          'body': 'Visiting ${v['visiting']} • Entry: ${v['entry']}${visited ? ' • Exit: ${v['exit']}' : ''}',
+          'date': v['date'] ?? today(),
+        });
+      }
+      for (final nItem in mods['notices']!.rows) {
+        if (nItem['target'] != 'Students') {
+          list.add({
+            'type': 'Notice',
+            'title': nItem['title'] ?? 'Notice',
+            'body': nItem['body'] ?? '',
+            'date': nItem['date'] ?? '',
+          });
+        }
+      }
+    } else if (role == 'warden') {
+      for (final fItem in mods['food']!.rows.take(15)) {
+        list.add({
+          'type': 'Food',
+          'title': '${fItem['meal']}: ${fItem['menu']} (${fItem['status']})',
+          'body': 'Student: ${fItem['student']} • Cost: ৳${fItem['cost']}',
+          'date': fItem['date'] ?? today(),
+        });
+      }
+      for (final nItem in mods['notices']!.rows) {
+        if (nItem['target'] != 'Students') {
+          list.add({
+            'type': 'Notice',
+            'title': nItem['title'] ?? 'Notice',
+            'body': nItem['body'] ?? '',
+            'date': nItem['date'] ?? '',
+          });
+        }
+      }
+    } else if (role == 'student' && me != null) {
       for (final nItem in mods['notices']!.rows) {
         if (nItem['target'] != 'Staff') {
           list.add({
@@ -525,6 +583,16 @@ class Store extends ChangeNotifier {
             'title': nItem['title'] ?? 'Notice',
             'body': nItem['body'] ?? '',
             'date': nItem['date'] ?? '',
+          });
+        }
+      }
+      for (final fItem in mods['food']!.rows) {
+        if (matchesStudent(fItem['student'], me!)) {
+          list.add({
+            'type': 'Food',
+            'title': '${fItem['meal']} — ৳${fItem['cost']} (${fItem['status']})',
+            'body': 'Items: ${fItem['menu']}',
+            'date': fItem['date'] ?? today(),
           });
         }
       }
