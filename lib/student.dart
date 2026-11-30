@@ -52,11 +52,16 @@ class StudentHome extends StatelessWidget {
         builder: (c, _) {
           final s = Store.i;
           final me = s.me;
-          if (me == null) return const Scaffold();
+          if (me == null) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
           final name = me['name']!;
-          final dues = s.mods['payments']!.rows.where((r) => r['student'] == name && r['status'] == 'Unpaid').fold(0, (a, r) => a + n(r['due']));
-          final open = s.mods['complaints']!.rows.where((r) => r['student'] == name && r['status'] != 'Resolved').length;
+          final studentLabel = '${me['sid']} - $name';
+          final myPayments = s.mods['payments']!.rows.where((r) => s.matchesStudent(r['student'], me)).toList();
+          final dues = myPayments.where((r) => r['status'] == 'Unpaid').fold(0, (a, r) => a + n(r['due']));
+          final open = s.mods['complaints']!.rows.where((r) => s.matchesStudent(r['student'], me) && r['status'] != 'Resolved').length;
           final room = me['room']!.isEmpty ? 'Pending' : me['room']!;
+          final notifCount = s.notifications.length;
 
           Widget stat(String label, String value, IconData ic, Color col) => Expanded(
                 child: Container(
@@ -73,15 +78,19 @@ class StudentHome extends StatelessWidget {
               );
 
           final tiles = <Widget>[
-            ActionTile('My Payments', 'Dues & receipts', Icons.payments_rounded, modColor['payments']!,
-                () => go(c, ModulePage(s.mods['payments']!, title: 'My Payments', filter: (r) => r['student'] == name, canAdd: false, canDelete: false))),
+            ActionTile('My Account', 'Lifetime history & dues', Icons.account_balance_rounded, modColor['payments']!,
+                () => go(c, AccountPanelPage(studentFilter: me))),
+            ActionTile('My Payments', 'Pay & view receipts', Icons.payments_rounded, const Color(0xFF059669),
+                () => go(c, ModulePage(s.mods['payments']!, title: 'My Payments', filter: (r) => s.matchesStudent(r['student'], me), canAdd: false, canDelete: false))),
+            ActionTile('My Meals', 'Personal food log', Icons.restaurant_rounded, modColor['food']!,
+                () => go(c, ModulePage(s.mods['food']!, title: 'My Meal History', filter: (r) => s.matchesStudent(r['student'], me), canAdd: false, canDelete: false))),
+            ActionTile('My Attendance', 'Check-in & out log', Icons.fact_check_rounded, modColor['attendance']!,
+                () => go(c, ModulePage(s.mods['attendance']!, title: 'My Attendance', filter: (r) => s.matchesStudent(r['who'], me), canAdd: false, canDelete: false))),
             ActionTile('My Requests', 'Complaints & room change', Icons.report_problem_rounded, modColor['complaints']!,
-                () => go(c, ModulePage(s.mods['complaints']!, title: 'My Requests', addTitle: 'New request', filter: (r) => r['student'] == name, canDelete: false, formKeys: const ['type', 'details'], preset: {'student': name, 'status': 'Pending', 'solution': ''}))),
+                () => go(c, ModulePage(s.mods['complaints']!, title: 'My Requests', addTitle: 'New request', filter: (r) => s.matchesStudent(r['student'], me), canDelete: false, formKeys: const ['type', 'details'], preset: {'student': studentLabel, 'status': 'Pending', 'solution': ''}))),
             ActionTile('Notices', 'Hostel announcements', Icons.campaign_rounded, modColor['notices']!,
                 () => go(c, ModulePage(s.mods['notices']!, title: 'Notice Board', filter: (r) => r['target'] != 'Staff', canAdd: false, canDelete: false))),
-            ActionTile('Meal Menu', 'Daily food & cost', Icons.restaurant_rounded, modColor['food']!,
-                () => go(c, ModulePage(s.mods['food']!, title: 'Meal Menu', canAdd: false, canDelete: false))),
-            ActionTile('My Profile', 'Your details & room', Icons.person_rounded, const Color(0xFF4F46E5), () => go(c, const ProfilePage())),
+            ActionTile('My Profile', 'Details, meals & room', Icons.person_rounded, const Color(0xFF4F46E5), () => go(c, const ProfilePage())),
           ];
 
           return Scaffold(
@@ -103,6 +112,15 @@ class StudentHome extends StatelessWidget {
                                 Text(_greet(), style: const TextStyle(color: Colors.white70, fontSize: 13)),
                                 Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
                               ]),
+                            ),
+                            IconButton(
+                              tooltip: 'Notifications',
+                              onPressed: () => go(c, const NotificationsPage()),
+                              icon: Badge(
+                                label: Text('$notifCount'),
+                                isLabelVisible: notifCount > 0,
+                                child: const Icon(Icons.notifications_rounded, color: Colors.white),
+                              ),
                             ),
                             IconButton(tooltip: 'Logout', onPressed: s.logout, icon: const Icon(Icons.logout_rounded, color: Colors.white)),
                           ]),
@@ -142,31 +160,67 @@ class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
   @override
   Widget build(BuildContext context) {
-    final me = Store.i.me ?? <String, String>{};
-    const labels = {
-      'sid': 'Student ID', 'name': 'Name', 'age': 'Age', 'gender': 'Gender', 'phone': 'Phone',
-      'address': 'Address', 'guardian': 'Guardian', 'dept': 'Department', 'semester': 'Semester', 'room': 'Room',
-    };
-    final name = me['name'] ?? '';
-    return Scaffold(
-      appBar: AppBar(title: const Text('My Profile')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Center(
-          child: CircleAvatar(radius: 42, backgroundColor: navy, child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(color: amber, fontSize: 34, fontWeight: FontWeight.w800))),
-        ),
-        const SizedBox(height: 12),
-        Center(child: Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
-        const SizedBox(height: 16),
-        for (final e in labels.entries)
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: ListTile(
-              title: Text(e.value, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-              subtitle: Text((me[e.key] ?? '').isEmpty ? (e.key == 'room' ? 'Not assigned yet' : '—') : me[e.key]!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+    return ListenableBuilder(
+      listenable: Store.i,
+      builder: (context, _) {
+        final s = Store.i;
+        final me = s.me ?? <String, String>{};
+        const labels = {
+          'sid': 'Student ID',
+          'name': 'Name',
+          'age': 'Age',
+          'gender': 'Gender',
+          'phone': 'Phone',
+          'address': 'Address',
+          'guardian': 'Guardian',
+          'dept': 'Department',
+          'semester': 'Semester',
+          'room': 'Room',
+        };
+        final name = me['name'] ?? '';
+        final myMeals = s.mods['food']!.rows.where((r) => s.matchesStudent(r['student'], me)).toList();
+
+        return Scaffold(
+          appBar: AppBar(title: const Text('My Profile')),
+          body: ListView(padding: const EdgeInsets.all(16), children: [
+            Center(
+              child: CircleAvatar(radius: 42, backgroundColor: navy, child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(color: amber, fontSize: 34, fontWeight: FontWeight.w800))),
             ),
-          ),
-      ]),
+            const SizedBox(height: 12),
+            Center(child: Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+            const SizedBox(height: 16),
+            for (final e in labels.entries)
+              Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                child: ListTile(
+                  title: Text(e.value, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  subtitle: Text((me[e.key] ?? '').isEmpty ? (e.key == 'room' ? 'Not assigned yet' : '—') : me[e.key]!, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            const SizedBox(height: 16),
+            const Text('My Meal Consumption', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            if (myMeals.isEmpty)
+              const Card(
+                elevation: 0,
+                child: Padding(padding: EdgeInsets.all(16), child: Text('No meals recorded under your ID yet.', style: TextStyle(color: Colors.grey))),
+              )
+            else
+              for (final meal in myMeals)
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  child: ListTile(
+                    leading: const CircleAvatar(backgroundColor: Color(0xFFFFEDD5), child: Icon(Icons.restaurant_rounded, color: Color(0xFFF97316))),
+                    title: Text('${meal['meal']} — ${meal['menu']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text('${meal['date']} • Cost: ৳${meal['cost']}'),
+                    trailing: badge(meal),
+                  ),
+                ),
+          ]),
+        );
+      },
     );
   }
 }
@@ -198,7 +252,7 @@ class _RegisterPageState extends State<RegisterPage> {
   final ctl = {for (final f in fields) f.k: TextEditingController()};
   final pw = TextEditingController(), pw2 = TextEditingController();
   String gender = 'Male';
-  bool hide = true;
+  bool hide = true, submitting = false;
   String? err;
 
   InputDecoration _dec(String label, IconData icon, {Widget? suffix}) => InputDecoration(
@@ -224,8 +278,13 @@ class _RegisterPageState extends State<RegisterPage> {
       setState(() => err = 'Passwords do not match');
       return;
     }
+    setState(() {
+      submitting = true;
+      err = null;
+    });
     final e = await Store.i.register(r, pw.text);
     if (!mounted) return;
+    setState(() => submitting = false);
     if (e != null) {
       setState(() => err = e);
       return;
@@ -299,8 +358,10 @@ class _RegisterPageState extends State<RegisterPage> {
                             height: 52,
                             child: FilledButton(
                               style: FilledButton.styleFrom(backgroundColor: navy, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                              onPressed: _submit,
-                              child: const Text('Send registration request', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                              onPressed: submitting ? null : _submit,
+                              child: submitting
+                                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                                  : const Text('Send registration request', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                             ),
                           ),
                         ]),
