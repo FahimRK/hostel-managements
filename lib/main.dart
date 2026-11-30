@@ -377,7 +377,7 @@ class _LoginPageState extends State<LoginPage> {
                             const SizedBox(height: 10),
                             Center(
                               child: Text(
-                                role == 'student' ? 'Demo: 2024100000196 / student123' : 'Demo password: ${role}123',
+                                role == 'student' ? 'Demo: 2211221122 / 123456' : 'Demo password: ${role}123',
                                 style: const TextStyle(fontSize: 12, color: Colors.black45),
                               ),
                             ),
@@ -460,11 +460,12 @@ class HomePage extends StatelessWidget {
                               Text('Welcome, ${cap(s.role)}', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
                             ]),
                           ),
-                          IconButton(
-                            tooltip: 'Account Panel',
-                            onPressed: () => go(c, const AccountPanelPage()),
-                            icon: const Icon(Icons.account_balance_rounded, color: Colors.white),
-                          ),
+                          if (s.role == 'admin')
+                            IconButton(
+                              tooltip: 'Account Panel',
+                              onPressed: () => go(c, const AccountPanelPage()),
+                              icon: const Icon(Icons.account_balance_rounded, color: Colors.white),
+                            ),
                           IconButton(
                             tooltip: 'Notifications',
                             onPressed: () => go(c, const NotificationsPage()),
@@ -597,7 +598,7 @@ class _AccountPanelPageState extends State<AccountPanelPage> {
       listenable: Store.i,
       builder: (context, _) {
         final s = Store.i;
-        final rows = s.mods['payments']!.rows.where((r) {
+        final roomRows = s.mods['payments']!.rows.where((r) {
           if (widget.studentFilter != null && !s.matchesStudent(r['student'], widget.studentFilter!)) {
             return false;
           }
@@ -607,9 +608,27 @@ class _AccountPanelPageState extends State<AccountPanelPage> {
           return true;
         }).toList();
 
-        final totalBilled = rows.fold(0, (a, r) => a + n(r['amount']));
-        final totalPaid = rows.where((r) => r['status'] == 'Paid').fold(0, (a, r) => a + n(r['amount']));
-        final totalDue = rows.where((r) => r['status'] == 'Unpaid').fold(0, (a, r) => a + n(r['due']));
+        final foodRows = s.mods['food']!.rows.where((r) {
+          if (widget.studentFilter != null && !s.matchesStudent(r['student'], widget.studentFilter!)) {
+            return false;
+          }
+          if (q.isNotEmpty) {
+            return r.values.any((v) => v.toLowerCase().contains(q.toLowerCase()));
+          }
+          return true;
+        }).toList();
+
+        final totalRoomBilled = roomRows.fold(0, (a, r) => a + n(r['amount']));
+        final totalFoodBilled = foodRows.fold(0, (a, r) => a + n(r['cost']));
+        final totalBilled = totalRoomBilled + totalFoodBilled;
+
+        final totalRoomPaid = roomRows.where((r) => r['status'] == 'Paid').fold(0, (a, r) => a + n(r['amount']));
+        final totalFoodPaid = foodRows.where((r) => r['status'] == 'Paid').fold(0, (a, r) => a + n(r['cost']));
+        final totalPaid = totalRoomPaid + totalFoodPaid;
+
+        final totalRoomDue = roomRows.where((r) => r['status'] == 'Unpaid').fold(0, (a, r) => a + n(r['due']));
+        final totalFoodDue = foodRows.where((r) => r['status'] != 'Paid').fold(0, (a, r) => a + n(r['cost']));
+        final totalDue = totalRoomDue + totalFoodDue;
 
         return Scaffold(
           appBar: AppBar(
@@ -648,36 +667,60 @@ class _AccountPanelPageState extends State<AccountPanelPage> {
                 ),
               ),
             Expanded(
-              child: rows.isEmpty
+              child: (roomRows.isEmpty && foodRows.isEmpty)
                   ? const Center(child: Text('No transaction history found.'))
-                  : ListView.builder(
+                  : ListView(
                       padding: const EdgeInsets.all(16),
-                      itemCount: rows.length,
-                      itemBuilder: (c, i) {
-                        final r = rows[i];
-                        return Card(
-                          elevation: 0,
-                          margin: const EdgeInsets.only(bottom: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: (r['status'] == 'Paid' ? const Color(0xFF16A34A) : const Color(0xFFDC2626)).withAlpha(30),
-                              child: Icon(
-                                r['status'] == 'Paid' ? Icons.check_circle_rounded : Icons.pending_rounded,
-                                color: r['status'] == 'Paid' ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                      children: [
+                        if (roomRows.isNotEmpty) ...[
+                          const Text('Room Rent Transactions', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          const SizedBox(height: 8),
+                          for (final r in roomRows)
+                            Card(
+                              elevation: 0,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: (r['status'] == 'Paid' ? const Color(0xFF16A34A) : const Color(0xFFDC2626)).withAlpha(30),
+                                  child: Icon(
+                                    r['status'] == 'Paid' ? Icons.check_circle_rounded : Icons.pending_rounded,
+                                    color: r['status'] == 'Paid' ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                                  ),
+                                ),
+                                title: Text('${r['student']} • ${r['month']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: Text(
+                                  'Fee: ৳${r['amount']} • Due: ৳${r['due']} • ${r['date']!.isEmpty ? 'Not paid yet' : 'Paid ${r['date']} (${r['method']})'}',
+                                ),
+                                trailing: badge(r),
+                                onTap: () {
+                                  if (r['status'] == 'Paid') showReceipt(context, r);
+                                },
                               ),
                             ),
-                            title: Text('${r['student']} • ${r['month']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text(
-                              'Fee: ৳${r['amount']} • Due: ৳${r['due']} • ${r['date']!.isEmpty ? 'Not paid yet' : 'Paid ${r['date']} (${r['method']})'}',
+                        ],
+                        if (foodRows.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          const Text('Food & Meal Transactions', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          const SizedBox(height: 8),
+                          for (final f in foodRows)
+                            Card(
+                              elevation: 0,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                              child: ListTile(
+                                leading: const CircleAvatar(
+                                  backgroundColor: Color(0xFFFFEDD5),
+                                  child: Icon(Icons.restaurant_rounded, color: Color(0xFFF97316)),
+                                ),
+                                title: Text('${f['student']} • ${f['meal']} (${f['menu']})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: Text('${f['date']} • Cost: ৳${f['cost']}'),
+                                trailing: badge(f),
+                                onTap: () => handleFoodTap(context, f),
+                              ),
                             ),
-                            trailing: badge(r),
-                            onTap: () {
-                              if (r['status'] == 'Paid') showReceipt(c, r);
-                            },
-                          ),
-                        );
-                      },
+                        ],
+                      ],
                     ),
             ),
           ]),
@@ -758,18 +801,27 @@ class NotificationsPage extends StatelessWidget {
                   itemCount: items.length,
                   itemBuilder: (_, i) {
                     final nItem = items[i];
-                    final isNotice = nItem['type'] == 'Notice';
+                    final type = nItem['type'] ?? 'Notice';
+                    IconData ic = Icons.campaign_rounded;
+                    Color col = amber;
+                    if (type.contains('Payment')) {
+                      ic = Icons.payments_rounded;
+                      col = const Color(0xFF10B981);
+                    } else if (type == 'Food') {
+                      ic = Icons.restaurant_rounded;
+                      col = const Color(0xFFF97316);
+                    } else if (type == 'Security') {
+                      ic = Icons.security_rounded;
+                      col = const Color(0xFF475569);
+                    }
                     return Card(
                       elevation: 0,
                       margin: const EdgeInsets.only(bottom: 10),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: (isNotice ? amber : const Color(0xFF10B981)).withAlpha(35),
-                          child: Icon(
-                            isNotice ? Icons.campaign_rounded : Icons.payments_rounded,
-                            color: isNotice ? amber : const Color(0xFF10B981),
-                          ),
+                          backgroundColor: col.withAlpha(35),
+                          child: Icon(ic, color: col),
                         ),
                         title: Text(nItem['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text('${nItem['body']}\n${nItem['date']}'),
@@ -785,9 +837,10 @@ class NotificationsPage extends StatelessWidget {
 }
 
 Widget? badge(Rec r) {
-  final s = r['status'] ?? r['flag'];
+  final isVisited = r['status'] == 'Visited' || ((r['exit'] ?? '').isNotEmpty && r.containsKey('visiting'));
+  final s = isVisited ? 'Visited ✓' : (r['status'] ?? r['flag']);
   if (s == null || s.isEmpty) return null;
-  const good = ['Paid', 'Present', 'Served', 'Resolved', 'Normal', 'Approved'];
+  const good = ['Paid', 'Present', 'Served', 'Resolved', 'Normal', 'Approved', 'Visited ✓', 'Visited'];
   const bad = ['Unpaid', 'Absent', 'Pending', 'Incident', 'Rejected'];
   final c = good.contains(s)
       ? const Color(0xFF16A34A)
@@ -799,7 +852,7 @@ Widget? badge(Rec r) {
   );
 }
 
-void showReceipt(BuildContext c, Rec r) {
+void showReceipt(BuildContext c, Rec r, {bool isFood = false}) {
   Widget kv(String a, String b) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -814,17 +867,79 @@ void showReceipt(BuildContext c, Rec r) {
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 64),
         const SizedBox(height: 8),
-        const Text('Payment Receipt', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        Text(isFood ? 'Meal Payment Receipt' : 'Payment Receipt', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         Text('#R${r.hashCode.abs() % 100000}', style: const TextStyle(color: Colors.grey)),
         const Divider(height: 24),
         kv('Student', r['student'] ?? ''),
-        kv('Month', r['month'] ?? ''),
-        kv('Method', r['method'] ?? ''),
-        kv('Date', r['date'] ?? ''),
+        if (isFood) ...[
+          kv('Meal', '${r['meal']} (${r['menu']})'),
+          kv('Date', r['date'] ?? ''),
+        ] else ...[
+          kv('Month', r['month'] ?? ''),
+          kv('Date', r['date'] ?? ''),
+        ],
+        kv('Method', r['method'] ?? 'Cash'),
         const Divider(height: 24),
-        kv('Amount', '৳${r['amount']}'),
+        kv('Amount Paid', '৳${isFood ? r['cost'] : r['amount']}'),
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Close'))],
+    ),
+  );
+}
+
+/// Shared food tap handler so both Student and Warden can pay or view receipt
+void handleFoodTap(BuildContext c, Rec r) {
+  if (r['status'] == 'Paid') {
+    showReceipt(c, r, isFood: true);
+    return;
+  }
+  final isStaff = Store.i.role != 'student';
+  final opts = isStaff ? ['Cash', 'bKash', 'Nagad', 'Card'] : ['bKash', 'Nagad', 'Card'];
+  var method = opts.first;
+  final amt = r['cost'] ?? '0';
+
+  showModalBottomSheet(
+    context: c,
+    showDragHandle: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, set) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Pay Meal Bill ৳$amt', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          Text('${r['meal']} • ${r['menu']} (${r['student']})', style: const TextStyle(color: Colors.grey)),
+          const SizedBox(height: 16),
+          const Text('Payment method', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, children: [
+            for (final o in opts)
+              ChoiceChip(
+                label: Text(o),
+                selected: method == o,
+                onSelected: (_) => set(() => method = o),
+              )
+          ]),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: modColor['food']!,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: () {
+                r['status'] = 'Paid';
+                r['method'] = method;
+                Store.i.save(Store.i.mods['food']!, r);
+                Navigator.pop(sheet);
+                showReceipt(c, r, isFood: true);
+              },
+              child: const Text('Confirm Meal Payment', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ]),
+      ),
     ),
   );
 }
@@ -941,6 +1056,7 @@ class _ModulePageState extends State<ModulePage> {
                         itemCount: rows.length,
                         itemBuilder: (c, i) {
                           final r = rows[i];
+                          final b = badge(r);
                           final card = Card(
                             elevation: 0,
                             margin: const EdgeInsets.only(bottom: 10),
@@ -950,13 +1066,24 @@ class _ModulePageState extends State<ModulePage> {
                               leading: CircleAvatar(backgroundColor: col.withAlpha(30), child: Icon(m.icon, color: col, size: 20)),
                               title: Text(r[m.titleKey] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                               subtitle: Text(m.sub(r), maxLines: 3, overflow: TextOverflow.ellipsis),
-                              trailing: badge(r),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (b != null) b,
+                                  if (del)
+                                    IconButton(
+                                      tooltip: 'Delete',
+                                      icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626), size: 20),
+                                      onPressed: () => Store.i.remove(m, r),
+                                    ),
+                                ],
+                              ),
                               onTap: () => _tap(c, r),
                             ),
                           );
                           if (!del) return card;
                           return Dismissible(
-                            key: ObjectKey(r),
+                            key: ValueKey(r['_id'] ?? ObjectKey(r)),
                             direction: DismissDirection.endToStart,
                             background: Container(
                               margin: const EdgeInsets.only(bottom: 10),
@@ -983,6 +1110,8 @@ class _ModulePageState extends State<ModulePage> {
       _showRoomDetails(c, r);
     } else if (m.id == 'students') {
       _showStudentDetails(c, r);
+    } else if (m.id == 'food') {
+      handleFoodTap(c, r);
     } else if (m.id == 'visitors' && staff) {
       _confirmVisitorExit(c, r);
     } else if (m.id == 'payments') {
@@ -1036,10 +1165,26 @@ class _ModulePageState extends State<ModulePage> {
         padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(sheet).viewInsets.bottom + 24),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Room ${room['no']} (${room['type']})', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            Text('${room['free']} of ${room['total']} seats available', style: const TextStyle(color: Colors.grey)),
+            Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Room ${room['no']} (${room['type']})', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  Text('${room['free']} of ${room['total']} seats available', style: const TextStyle(color: Colors.grey)),
+                ]),
+              ),
+              if (staff)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
+                  icon: const Icon(Icons.delete_rounded, size: 18),
+                  label: const Text('Remove Room'),
+                  onPressed: () {
+                    Store.i.remove(m, room);
+                    Navigator.pop(sheet);
+                  },
+                ),
+            ]),
             const SizedBox(height: 16),
-            if (Store.i.role == 'admin') ...[
+            if (staff) ...[
               Row(children: [
                 Expanded(
                   child: TextField(
@@ -1217,6 +1362,7 @@ class _ModulePageState extends State<ModulePage> {
         ]),
       );
 
+  /// 2) Confirm Visitor Exit & mark as Visited ✓
   void _confirmVisitorExit(BuildContext c, Rec r) {
     final exitCtl = TextEditingController(text: r['exit']!.isEmpty ? nowTime() : r['exit']);
     showModalBottomSheet(
@@ -1226,7 +1372,11 @@ class _ModulePageState extends State<ModulePage> {
       builder: (sheet) => Padding(
         padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(sheet).viewInsets.bottom + 24),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Visitor: ${r['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          Row(children: [
+            const Icon(Icons.verified_rounded, color: Color(0xFF16A34A)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Visitor: ${r['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+          ]),
           Text('Visiting: ${r['visiting']} • Entry: ${r['entry']}', style: const TextStyle(color: Colors.grey)),
           const SizedBox(height: 16),
           TextField(
@@ -1250,14 +1400,17 @@ class _ModulePageState extends State<ModulePage> {
           SizedBox(
             width: double.infinity,
             height: 50,
-            child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: col),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
+              icon: const Icon(Icons.check_circle_rounded),
+              label: const Text('Confirm Visit & Mark Visited', style: TextStyle(fontWeight: FontWeight.w700)),
               onPressed: () {
-                r['exit'] = exitCtl.text.trim();
+                r['exit'] = exitCtl.text.trim().isEmpty ? nowTime() : exitCtl.text.trim();
+                r['status'] = 'Visited';
                 Store.i.save(m, r);
                 Navigator.pop(sheet);
+                ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('Visit confirmed & marked as Visited ✓')));
               },
-              child: const Text('Confirm Visit Exit'),
             ),
           ),
         ]),
@@ -1437,6 +1590,7 @@ class _ModulePageState extends State<ModulePage> {
                     }
                     Navigator.pop(sheet);
                     if (m.id == 'payments' && r['status'] == 'Paid') showReceipt(c, r);
+                    if (m.id == 'food' && r['status'] == 'Paid') showReceipt(c, r, isFood: true);
                   },
                   child: const Text('Save', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                 ),
