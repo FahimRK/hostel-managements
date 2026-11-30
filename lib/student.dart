@@ -63,7 +63,11 @@ class StudentHome extends StatelessWidget {
           final name = me['name']!;
           final studentLabel = '${me['sid']} - $name';
           final myPayments = s.mods['payments']!.rows.where((r) => s.matchesStudent(r['student'], me)).toList();
-          final dues = myPayments.where((r) => r['status'] == 'Unpaid').fold(0, (a, r) => a + n(r['due']));
+          final myMeals = s.mods['food']!.rows.where((r) => s.matchesStudent(r['student'], me)).toList();
+          final roomDues = myPayments.where((r) => r['status'] == 'Unpaid').fold(0, (a, r) => a + n(r['due']));
+          final foodDues = myMeals.where((r) => r['status'] != 'Paid').fold(0, (a, r) => a + n(r['cost']));
+          final totalDues = roomDues + foodDues;
+
           final open = s.mods['complaints']!.rows
               .where((r) => s.matchesStudent(r['student'], me) && r['status'] != 'Resolved')
               .length;
@@ -94,10 +98,10 @@ class StudentHome extends StatelessWidget {
           final tiles = <Widget>[
             ActionTile('My Account', 'Lifetime history & dues', Icons.account_balance_rounded, modColor['payments']!,
                 () => go(c, AccountPanelPage(studentFilter: me))),
-            ActionTile('My Payments', 'Pay & view receipts', Icons.payments_rounded, const Color(0xFF059669),
+            ActionTile('My Payments', 'Pay room rent & receipts', Icons.payments_rounded, const Color(0xFF059669),
                 () => go(c, ModulePage(s.mods['payments']!, title: 'My Payments', filter: (r) => s.matchesStudent(r['student'], me), canAdd: false, canDelete: false))),
-            ActionTile('My Meals', 'Personal food log', Icons.restaurant_rounded, modColor['food']!,
-                () => go(c, ModulePage(s.mods['food']!, title: 'My Meal History', filter: (r) => s.matchesStudent(r['student'], me), canAdd: false, canDelete: false))),
+            ActionTile('My Meals', 'Pay food bill & log', Icons.restaurant_rounded, modColor['food']!,
+                () => go(c, ModulePage(s.mods['food']!, title: 'My Meals (Tap to Pay)', filter: (r) => s.matchesStudent(r['student'], me), canAdd: false, canDelete: false))),
             ActionTile('My Attendance', 'Check-in & out log', Icons.fact_check_rounded, modColor['attendance']!,
                 () => go(c, ModulePage(s.mods['attendance']!, title: 'My Attendance', filter: (r) => s.matchesStudent(r['who'], me), canAdd: false, canDelete: false))),
             ActionTile('My Requests', 'Complaints & room change', Icons.report_problem_rounded, modColor['complaints']!,
@@ -151,7 +155,7 @@ class StudentHome extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
                   child: Reveal(Row(children: [
-                    stat('Dues', '৳$dues', Icons.account_balance_wallet_rounded, const Color(0xFFEF4444)),
+                    stat('Total Dues', '৳$totalDues', Icons.account_balance_wallet_rounded, const Color(0xFFEF4444)),
                     stat('Room', room, Icons.meeting_room_rounded, const Color(0xFF0EA5E9)),
                     stat('Open requests', '$open', Icons.pending_actions_rounded, const Color(0xFFF97316)),
                   ])),
@@ -234,7 +238,7 @@ class ProfilePage extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 16),
-            const Text('My Meal Consumption', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const Text('My Meal Consumption (Tap unpaid to pay)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             if (myMeals.isEmpty)
               const Card(
@@ -257,6 +261,7 @@ class ProfilePage extends StatelessWidget {
                     title: Text('${meal['meal']} — ${meal['menu']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text('${meal['date']} • Cost: ৳${meal['cost']}'),
                     trailing: badge(meal),
+                    onTap: () => handleFoodTap(context, meal),
                   ),
                 ),
           ]),
