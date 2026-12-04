@@ -1,25 +1,1231 @@
-import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:async';
+import 'dart:math';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 
-// Paste your own values from the Firebase console (see README.md).
-// Web app:     Project settings > General > Your apps > Web app > SDK setup and configuration
-// Android app: Project settings > General > Your apps > Android app (or google-services.json)
+typedef Rec = Map<String, String>;
 
-const _web = FirebaseOptions(
-  apiKey: 'AIzaSyBbqBJXqfz9Qpi1Uey-wQp8hKR-fN4PMxY',
-  appId: '1:95135457024:web:c418fca26e32a86b84dde5',
-  messagingSenderId: '95135457024',
-  projectId: 'seu-hostel-7c93d',
-  authDomain: 'seu-hostel-7c93d.firebaseapp.com',
-  storageBucket: 'seu-hostel-7c93d.firebasestorage.app',
-);
+class FieldDef {
+  final String key;
+  final String label;
+  final List<String>? options;
+  final bool required;
+  final bool multiline;
 
-const _android = FirebaseOptions(
-  apiKey: 'AIzaSyBwQwkA1f7LG8892h5sKzpRBAtcIFyjdjU', // google-services.json > current_key
-  appId: '1:95135457024:android:a01f3b1b148f268d84dde5', // google-services.json > mobilesdk_app_id (1:1234567890:android:abcdef)
-  messagingSenderId: '95135457024', // google-services.json > project_number
-  projectId: 'seu-hostel-7c93d',
-  storageBucket: 'seu-hostel-7c93d.firebasestorage.app',
-);
+  const FieldDef(
+    this.key,
+    this.label, {
+    this.options,
+    this.required = true,
+    this.multiline = false,
+  });
+}
 
-FirebaseOptions get firebaseOptions => kIsWeb ? _web : _android;
+class Mod {
+  final String id;
+  final String title;
+  final IconData icon;
+  final Color color;
+  final List<String> roles;
+  final List<String> canAdd;
+  final List<String> canEdit;
+  final List<String> canDelete;
+  final List<FieldDef> fields;
+  final List<Rec> rows = [];
+
+  Mod({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.roles,
+    required this.canAdd,
+    required this.canEdit,
+    required this.canDelete,
+    required this.fields,
+  });
+}
+
+class Store extends ChangeNotifier {
+  Store._() {
+    _initMods();
+  }
+
+  static final Store i = Store._();
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final List<StreamSubscription> _subs = [];
+
+  static const String _netError = 'Connection error. Please check internet and try again.';
+
+  // Staff demo credentials
+  final Map<String, String> users = {
+    'admin': 'admin123',
+    'warden': 'warden123',
+    'guard': 'guard123',
+  };
+
+  String role = '';
+  String uid = '';
+  bool ready = false;
+  String? syncError;
+
+  final Map<String, Mod> mods = {};
+  final List<Rec> notifications = [];
+
+  void _initMods() {
+    final list = <Mod>[
+      // --- 8 Core Modules ---
+      Mod(
+        id: 'students',
+        title: 'Students',
+        icon: Icons.school_rounded,
+        color: const Color(0xFF0F2942),
+        roles: ['admin', 'warden', 'guard'],
+        canAdd: ['admin'],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Full Name'),
+          FieldDef('dept', 'Department'),
+          FieldDef('semester', 'Semester'),
+          FieldDef('gender', 'Gender', options: ['Male', 'Female']),
+          FieldDef('age', 'Age'),
+          FieldDef('phone', 'Phone Number'),
+          FieldDef('room', 'Room No', required: false),
+          FieldDef('address', 'Home Address', multiline: true),
+          FieldDef('guardian', 'Guardian Phone'),
+          FieldDef('status', 'Status', options: ['Active', 'On Leave', 'Cleared']),
+        ],
+      ),
+      Mod(
+        id: 'requests',
+        title: 'Registrations',
+        icon: Icons.how_to_reg_rounded,
+        color: const Color(0xFF2563EB),
+        roles: ['admin'],
+        canAdd: [],
+        canEdit: ['admin'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Full Name'),
+          FieldDef('dept', 'Department'),
+          FieldDef('semester', 'Semester'),
+          FieldDef('gender', 'Gender', options: ['Male', 'Female']),
+          FieldDef('age', 'Age'),
+          FieldDef('phone', 'Phone Number'),
+          FieldDef('address', 'Home Address', multiline: true),
+          FieldDef('guardian', 'Guardian Phone'),
+          FieldDef('status', 'Status', options: ['Pending', 'Approved', 'Rejected']),
+        ],
+      ),
+      Mod(
+        id: 'rooms',
+        title: 'Rooms',
+        icon: Icons.meeting_room_rounded,
+        color: const Color(0xFF0D9488),
+        roles: ['admin', 'warden'],
+        canAdd: ['admin'],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('room', 'Room No'),
+          FieldDef('floor', 'Floor'),
+          FieldDef('capacity', 'Capacity'),
+          FieldDef('occupied', 'Occupied'),
+          FieldDef('type', 'Room Type', options: ['Standard', 'AC', 'Single']),
+          FieldDef('status', 'Status', options: ['Available', 'Full', 'Maintenance']),
+        ],
+      ),
+      Mod(
+        id: 'payments',
+        title: 'Payments',
+        icon: Icons.payments_rounded,
+        color: const Color(0xFF059669),
+        roles: ['admin', 'warden'],
+        canAdd: ['admin'],
+        canEdit: ['admin'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('month', 'Billing Month'),
+          FieldDef('amount', 'Amount (BDT)'),
+          FieldDef('method', 'Method', options: ['bKash', 'Nagad', 'Bank', 'Cash']),
+          FieldDef('status', 'Status', options: ['Paid', 'Due']),
+          FieldDef('date', 'Date'),
+        ],
+      ),
+      Mod(
+        id: 'attendance',
+        title: 'Attendance',
+        icon: Icons.fact_check_rounded,
+        color: const Color(0xFF4F46E5),
+        roles: ['admin', 'warden', 'guard'],
+        canAdd: ['admin', 'warden', 'guard'],
+        canEdit: ['admin', 'warden', 'guard'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('date', 'Date'),
+          FieldDef('status', 'Status', options: ['Present', 'Late', 'Absent', 'On Leave']),
+          FieldDef('time', 'Check-in Time'),
+        ],
+      ),
+      Mod(
+        id: 'notices',
+        title: 'Notices',
+        icon: Icons.campaign_rounded,
+        color: const Color(0xFFD97706),
+        roles: ['admin', 'warden', 'guard'],
+        canAdd: ['admin', 'warden'],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin', 'warden'],
+        fields: const [
+          FieldDef('title', 'Notice Title'),
+          FieldDef('category', 'Category', options: ['General', 'Urgent', 'Meal', 'Exam', 'Rule']),
+          FieldDef('date', 'Date'),
+          FieldDef('by', 'Posted By', options: ['Admin', 'Warden']),
+          FieldDef('body', 'Notice Details', multiline: true),
+        ],
+      ),
+      Mod(
+        id: 'visitors',
+        title: 'Visitors',
+        icon: Icons.badge_rounded,
+        color: const Color(0xFF7C3AED),
+        roles: ['admin', 'warden', 'guard'],
+        canAdd: ['admin', 'guard'],
+        canEdit: ['admin', 'guard'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('visitor', 'Visitor Name'),
+          FieldDef('sid', 'Student ID'),
+          FieldDef('relation', 'Relation'),
+          FieldDef('phone', 'Visitor Phone'),
+          FieldDef('inTime', 'In Time'),
+          FieldDef('outTime', 'Out Time', required: false),
+          FieldDef('status', 'Status', options: ['Inside', 'Checked Out']),
+        ],
+      ),
+      Mod(
+        id: 'complaints',
+        title: 'Complaints',
+        icon: Icons.build_circle_rounded,
+        color: const Color(0xFFEA580C),
+        roles: ['admin', 'warden'],
+        canAdd: ['admin', 'warden'],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('room', 'Room No'),
+          FieldDef('category', 'Category', options: ['Electrical', 'Plumbing', 'WiFi', 'Cleaning', 'Other']),
+          FieldDef('issue', 'Issue Details', multiline: true),
+          FieldDef('date', 'Date'),
+          FieldDef('status', 'Status', options: ['Open', 'In Progress', 'Resolved']),
+        ],
+      ),
+
+      // --- 11 Unique Smart Modules ---
+      Mod(
+        id: 'sos',
+        title: 'Emergency SOS',
+        icon: Icons.sos_rounded,
+        color: const Color(0xFFDC2626),
+        roles: ['admin', 'warden', 'guard'],
+        canAdd: [],
+        canEdit: ['admin', 'warden', 'guard'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('room', 'Room No'),
+          FieldDef('type', 'Emergency Type', options: ['Medical', 'Security', 'Fire/Hazard', 'Other']),
+          FieldDef('note', 'Details', multiline: true, required: false),
+          FieldDef('time', 'Alert Time'),
+          FieldDef('status', 'Status', options: ['Active', 'Responded', 'Resolved']),
+        ],
+      ),
+      Mod(
+        id: 'gatepass',
+        title: 'Digital Gate Pass',
+        icon: Icons.qr_code_2_rounded,
+        color: const Color(0xFF0284C7),
+        roles: ['admin', 'warden', 'guard'],
+        canAdd: ['admin', 'warden'],
+        canEdit: ['admin', 'warden', 'guard'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('room', 'Room No'),
+          FieldDef('destination', 'Destination'),
+          FieldDef('reason', 'Reason'),
+          FieldDef('outDate', 'Out Date'),
+          FieldDef('returnDate', 'Return Date'),
+          FieldDef('code', 'Pass Code'),
+          FieldDef('status', 'Status', options: ['Pending', 'Approved', 'Exited', 'Returned', 'Rejected']),
+        ],
+      ),
+      Mod(
+        id: 'assets',
+        title: 'Room Assets',
+        icon: Icons.inventory_2_rounded,
+        color: const Color(0xFF0F766E),
+        roles: ['admin', 'warden'],
+        canAdd: ['admin', 'warden'],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('room', 'Room No'),
+          FieldDef('sid', 'Student ID'),
+          FieldDef('bed', 'Bed & Mattress', options: ['Good', 'Damaged']),
+          FieldDef('fan', 'Ceiling Fan', options: ['Good', 'Damaged']),
+          FieldDef('light', 'Tube Light', options: ['Good', 'Damaged']),
+          FieldDef('table', 'Study Table/Chair', options: ['Good', 'Damaged']),
+          FieldDef('keys', 'Room Keys', options: ['Handed Over', 'Missing']),
+          FieldDef('notes', 'Remarks', required: false, multiline: true),
+          FieldDef('status', 'Handover Status', options: ['Verified', 'Issue Noted']),
+        ],
+      ),
+      Mod(
+        id: 'parcels',
+        title: 'Parcel Locker',
+        icon: Icons.local_shipping_rounded,
+        color: const Color(0xFF9333EA),
+        roles: ['admin', 'warden', 'guard'],
+        canAdd: ['admin', 'guard'],
+        canEdit: ['admin', 'guard'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('courier', 'Courier (Daraz/Pathao/etc.)'),
+          FieldDef('tracking', 'Tracking / Note', required: false),
+          FieldDef('arrivedAt', 'Arrival Time'),
+          FieldDef('status', 'Status', options: ['At Gate', 'Handed Over']),
+        ],
+      ),
+      Mod(
+        id: 'whistleblower',
+        title: 'Anonymous Box',
+        icon: Icons.shield_rounded,
+        color: const Color(0xFF1E293B),
+        roles: ['admin'],
+        canAdd: [],
+        canEdit: ['admin'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('trackCode', 'Tracking Code'),
+          FieldDef('category', 'Category', options: ['Ragging', 'Harassment', 'Food Quality', 'Staff Misconduct', 'Safety']),
+          FieldDef('location', 'Floor / Area'),
+          FieldDef('details', 'Anonymous Report', multiline: true),
+          FieldDef('date', 'Date'),
+          FieldDef('status', 'Status', options: ['Received', 'Under Review', 'Action Taken', 'Closed']),
+          FieldDef('adminReply', 'Admin Action Note', required: false, multiline: true),
+        ],
+      ),
+      Mod(
+        id: 'lostfound',
+        title: 'Lost & Found',
+        icon: Icons.find_in_page_rounded,
+        color: const Color(0xFFCA8A04),
+        roles: ['admin', 'warden', 'guard'],
+        canAdd: ['admin', 'warden', 'guard'],
+        canEdit: ['admin', 'warden', 'guard'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('type', 'Post Type', options: ['Lost', 'Found']),
+          FieldDef('item', 'Item Name'),
+          FieldDef('location', 'Location'),
+          FieldDef('contact', 'Contact / Room'),
+          FieldDef('postedBy', 'Posted By'),
+          FieldDef('date', 'Date'),
+          FieldDef('status', 'Status', options: ['Open', 'Claimed']),
+        ],
+      ),
+      Mod(
+        id: 'sick',
+        title: 'Sick & Medicine',
+        icon: Icons.medical_services_rounded,
+        color: const Color(0xFFE11D48),
+        roles: ['admin', 'warden'],
+        canAdd: ['admin', 'warden'],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('room', 'Room No'),
+          FieldDef('symptom', 'Symptoms / Condition'),
+          FieldDef('need', 'Support Needed', options: ['Room Meal', 'Medicine', 'Doctor Call', 'Hospital Escort']),
+          FieldDef('note', 'Extra Note', required: false, multiline: true),
+          FieldDef('date', 'Date'),
+          FieldDef('status', 'Status', options: ['Pending', 'Assisted', 'Recovered']),
+        ],
+      ),
+      Mod(
+        id: 'laundry',
+        title: 'Laundry & Facility',
+        icon: Icons.local_laundry_service_rounded,
+        color: const Color(0xFF0891B2),
+        roles: ['admin', 'warden'],
+        canAdd: ['admin', 'warden'],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin', 'warden'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('facility', 'Facility', options: ['Washing Machine 1', 'Washing Machine 2', 'Iron Station', 'Common TV/Game Room']),
+          FieldDef('date', 'Date'),
+          FieldDef('slot', 'Time Slot', options: ['08:00-09:00', '10:00-11:00', '14:00-15:00', '16:00-17:00', '18:00-19:00', '20:00-21:00']),
+          FieldDef('status', 'Status', options: ['Booked', 'Completed', 'Cancelled']),
+        ],
+      ),
+      Mod(
+        id: 'studyroom',
+        title: 'Study Room',
+        icon: Icons.menu_book_rounded,
+        color: const Color(0xFF3730A3),
+        roles: ['admin', 'warden'],
+        canAdd: ['admin', 'warden'],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin', 'warden'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('type', 'Entry Type', options: ['Seat Reservation', 'Quiet Hours Report']),
+          FieldDef('seat', 'Seat / Floor', options: ['Seat A1', 'Seat A2', 'Seat A3', 'Seat B1', 'Seat B2', 'Seat B3', 'Quiet Zone']),
+          FieldDef('date', 'Date'),
+          FieldDef('slot', 'Time Slot', options: ['09:00-12:00', '14:00-17:00', '19:00-22:00', '22:00-01:00']),
+          FieldDef('note', 'Note', required: false),
+          FieldDef('status', 'Status', options: ['Active', 'Completed', 'Resolved']),
+        ],
+      ),
+      Mod(
+        id: 'roomswap',
+        title: 'Room Swap',
+        icon: Icons.swap_horiz_rounded,
+        color: const Color(0xFF6D28D9),
+        roles: ['admin', 'warden'],
+        canAdd: [],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Requester ID'),
+          FieldDef('name', 'Requester Name'),
+          FieldDef('currentRoom', 'Current Room'),
+          FieldDef('desiredRoom', 'Desired Room / Floor'),
+          FieldDef('preference', 'Lifestyle', options: ['Quiet', 'Early Bird', 'Night Owl', 'Any']),
+          FieldDef('partnerSid', 'Swap Partner ID', required: false),
+          FieldDef('status', 'Status', options: ['Open', 'Matched', 'Approved', 'Rejected']),
+        ],
+      ),
+      Mod(
+        id: 'clearance',
+        title: 'No-Dues Clearance',
+        icon: Icons.verified_rounded,
+        color: const Color(0xFF15803D),
+        roles: ['admin', 'warden'],
+        canAdd: [],
+        canEdit: ['admin', 'warden'],
+        canDelete: ['admin'],
+        fields: const [
+          FieldDef('sid', 'Student ID'),
+          FieldDef('name', 'Student Name'),
+          FieldDef('room', 'Room No'),
+          FieldDef('duesCheck', 'Dues Check', options: ['Clear', 'Pending Due']),
+          FieldDef('assetsCheck', 'Assets Check', options: ['Clear', 'Damaged Item']),
+          FieldDef('complaintsCheck', 'Complaints Check', options: ['Clear', 'Open Issue']),
+          FieldDef('certNo', 'Certificate No'),
+          FieldDef('date', 'Date'),
+          FieldDef('status', 'Status', options: ['Verified', 'Blocked', 'Pending']),
+        ],
+      ),
+    ];
+
+    for (final m in list) {
+      mods[m.id] = m;
+    }
+  }
+
+  String _pid(String sid) => sid.trim().replaceAll('/', '_');
+
+  String todayStr() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  String nowTimeStr() {
+    final now = DateTime.now();
+    return '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+  }
+
+  // Cross-platform password hashing (no external package required)
+  String _hashPassword(String sid, String password) {
+    final input = 'SEU_HOSTEL_V1:${sid.trim()}:$password';
+    var h1 = 0x811c9dc5;
+    var h2 = 0x9e3779b9;
+    var h3 = 0x517cc1b7;
+    for (final c in input.codeUnits) {
+      h1 = ((h1 * 31) + c) & 0xFFFFFFFF;
+      h2 = ((h2 * 131) ^ c) & 0xFFFFFFFF;
+      h3 = ((h3 * 65599) + c) & 0xFFFFFFFF;
+    }
+    return 'h1:${h1.toRadixString(16).padLeft(8, '0')}'
+        '${h2.toRadixString(16).padLeft(8, '0')}'
+        '${h3.toRadixString(16).padLeft(8, '0')}';
+  }
+
+  String _maskPhone(String p) {
+    final clean = p.trim();
+    if (clean.length < 6) return '***';
+    return '${clean.substring(0, 3)}****${clean.substring(clean.length - 3)}';
+  }
+
+  Future<void> init() async {
+    if (ready) return;
+    try {
+      for (final m in mods.values) {
+        final sub = _db.collection(m.id).snapshots().listen(
+          (snap) {
+            m.rows
+              ..clear()
+              ..addAll(snap.docs.map((d) {
+                final rec = <String, String>{'_id': d.id};
+                d.data().forEach((k, v) => rec[k] = '${v ?? ''}');
+                return rec;
+              }));
+            syncError = null;
+            notifyListeners();
+          },
+          onError: (_) {
+            syncError = _netError;
+            notifyListeners();
+          },
+        );
+        _subs.add(sub);
+      }
+
+      final nSub = _db.collection('notifications').snapshots().listen(
+        (snap) {
+          notifications
+            ..clear()
+            ..addAll(snap.docs.map((d) {
+              final rec = <String, String>{'_id': d.id};
+              d.data().forEach((k, v) => rec[k] = '${v ?? ''}');
+              return rec;
+            }));
+          notifications.sort((a, b) => (b['ts'] ?? '').compareTo(a['ts'] ?? ''));
+          notifyListeners();
+        },
+        onError: (_) {},
+      );
+      _subs.add(nSub);
+
+      await _seedDemoIfEmpty();
+    } catch (_) {
+      syncError = _netError;
+    }
+    ready = true;
+    notifyListeners();
+  }
+
+  Future<void> _seedDemoIfEmpty() async {
+    try {
+      final stuCheck = await _db.collection('students').where('sid', isEqualTo: '2211221122').limit(1).get();
+      if (stuCheck.docs.isEmpty) {
+        await _db.collection('students').add({
+          'sid': '2211221122',
+          'name': 'Demo Student',
+          'dept': 'CSE',
+          'semester': '8th',
+          'gender': 'Male',
+          'age': '22',
+          'phone': '01711223344',
+          'room': '101',
+          'address': 'Dhaka, Bangladesh',
+          'guardian': '01811223344',
+          'status': 'Active',
+        });
+        await setStudentPassword('2211221122', '123456');
+      }
+
+      final roomCheck = await _db.collection('rooms').limit(1).get();
+      if (roomCheck.docs.isEmpty) {
+        await _db.collection('rooms').add({
+          'room': '101',
+          'floor': '1st',
+          'capacity': '2',
+          'occupied': '1',
+          'type': 'Standard',
+          'status': 'Available',
+        });
+        await _db.collection('rooms').add({
+          'room': '201',
+          'floor': '2nd',
+          'capacity': '2',
+          'occupied': '0',
+          'type': 'AC',
+          'status': 'Available',
+        });
+      }
+
+      final noticeCheck = await _db.collection('notices').limit(1).get();
+      if (noticeCheck.docs.isEmpty) {
+        await _db.collection('notices').add({
+          'title': 'Welcome to SEU Smart Hostel',
+          'category': 'General',
+          'date': todayStr(),
+          'by': 'Admin',
+          'body': 'Use the Smart Hub for Digital Gate Pass, SOS Alerts, Parcel Logs, Laundry Slots, Study Room Booking, and Auto No-Dues Clearance.',
+        });
+      }
+    } catch (_) {}
+  }
+
+  // --- Auth & Security ---
+  Future<String?> login(String u, String p) async {
+    u = u.trim();
+    if (users[u] == p) {
+      role = u;
+      uid = u;
+      notifyListeners();
+      return null;
+    }
+    if (u.isEmpty || p.isEmpty) return 'Enter ID/username and password';
+    try {
+      final pwSnap = await _db.collection('passwords').doc(_pid(u)).get();
+      final saved = pwSnap.data()?['p']?.toString() ?? '';
+      if (!pwSnap.exists || (saved != _hashPassword(u, p) && saved != p)) {
+        return 'Wrong ID/username or password';
+      }
+
+      if (mods['students']!.rows.any((r) => r['sid'] == u)) {
+        role = 'student';
+        uid = u;
+        notifyListeners();
+        return null;
+      }
+
+      final stuQuery = await _db.collection('students').where('sid', isEqualTo: u).limit(1).get();
+      if (stuQuery.docs.isNotEmpty) {
+        role = 'student';
+        uid = u;
+        notifyListeners();
+        return null;
+      }
+
+      final reqQuery = await _db.collection('requests').where('sid', isEqualTo: u).limit(1).get();
+      if (reqQuery.docs.isNotEmpty) {
+        final st = reqQuery.docs.first.data()['status'];
+        return st == 'Rejected' ? 'Your registration was rejected' : 'Waiting for admin approval';
+      }
+    } catch (_) {
+      return _netError;
+    }
+    return 'Wrong ID/username or password';
+  }
+
+  void logout() {
+    role = '';
+    uid = '';
+    notifyListeners();
+  }
+
+  // Zero-knowledge admin: old password is NEVER readable, only overwritable
+  Future<void> setStudentPassword(String sid, String newPass) async {
+    await _db.collection('passwords').doc(_pid(sid)).set({
+      'p': _hashPassword(sid, newPass.trim()),
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  // Step 1: Verify Student ID + Registered Phone and generate 2-minute 6-Digit OTP
+  Future<({String? error, String? otp, String? maskedPhone})> requestPasswordOtp(
+    String sid,
+    String phone,
+  ) async {
+    sid = sid.trim();
+    phone = phone.trim();
+    if (sid.isEmpty || phone.isEmpty) {
+      return (error: 'Enter both Student ID and registered Phone number', otp: null, maskedPhone: null);
+    }
+    try {
+      final stuQuery = await _db.collection('students').where('sid', isEqualTo: sid).limit(1).get();
+      if (stuQuery.docs.isEmpty) {
+        return (error: 'No active student found with ID $sid', otp: null, maskedPhone: null);
+      }
+      final savedPhone = (stuQuery.docs.first.data()['phone'] ?? '').toString().trim();
+      if (savedPhone != phone) {
+        return (error: 'Phone number does not match our records', otp: null, maskedPhone: null);
+      }
+
+      final code = (100000 + Random.secure().nextInt(900000)).toString();
+      final expiresAt = DateTime.now().add(const Duration(minutes: 2)).millisecondsSinceEpoch;
+      await _db.collection('otp_codes').doc(_pid(sid)).set({
+        'otp': code,
+        'exp': expiresAt,
+        'phone': savedPhone,
+      });
+
+      return (error: null, otp: code, maskedPhone: _maskPhone(savedPhone));
+    } catch (_) {
+      return (error: _netError, otp: null, maskedPhone: null);
+    }
+  }
+
+  // Step 2: Verify OTP & update hashed password
+  Future<String?> verifyOtpAndResetPassword(String sid, String enteredOtp, String newPass) async {
+    sid = sid.trim();
+    enteredOtp = enteredOtp.trim();
+    newPass = newPass.trim();
+    if (enteredOtp.length != 6) return 'Enter the 6-digit OTP code';
+    if (newPass.length < 6) return 'New password must be at least 6 characters';
+
+    try {
+      final docRef = _db.collection('otp_codes').doc(_pid(sid));
+      final snap = await docRef.get();
+      if (!snap.exists) return 'No active OTP found. Please request a new one.';
+
+      final data = snap.data()!;
+      final savedOtp = '${data['otp'] ?? ''}';
+      final exp = (data['exp'] as num?)?.toInt() ?? 0;
+
+      if (DateTime.now().millisecondsSinceEpoch > exp) {
+        await docRef.delete();
+        return 'OTP expired (2 min limit). Please request a new one.';
+      }
+      if (savedOtp != enteredOtp) {
+        return 'Invalid OTP code. Please try again.';
+      }
+
+      await setStudentPassword(sid, newPass);
+      await docRef.delete();
+      return null;
+    } catch (_) {
+      return _netError;
+    }
+  }
+
+  Future<String?> register(Rec r, String password) async {
+    final id = (r['sid'] ?? '').trim();
+    if (id.isEmpty) return 'Student ID is required';
+    if (users.containsKey(id)) return 'This ID is reserved';
+    if ((r['name'] ?? '').trim().isEmpty) return 'Full Name is required';
+    if ((r['phone'] ?? '').trim().isEmpty) return 'Phone Number is required';
+    if (password.trim().length < 6) return 'Password must be at least 6 characters';
+
+    try {
+      final existingStu = await _db.collection('students').where('sid', isEqualTo: id).limit(1).get();
+      if (existingStu.docs.isNotEmpty) {
+        return 'This Student ID is already registered and active.';
+      }
+      final existingReq = await _db.collection('requests').where('sid', isEqualTo: id).get();
+      if (existingReq.docs.any((d) => d.data()['status'] != 'Rejected')) {
+        return 'A registration request with this Student ID already exists.';
+      }
+      for (final d in existingReq.docs) {
+        await _db.collection('requests').doc(d.id).delete();
+      }
+      await setStudentPassword(id, password);
+      create(mods['requests']!, {...r, 'status': 'Pending'});
+      addNotif(
+        target: 'admin',
+        title: 'New Registration Request',
+        body: '${r['name']} ($id) applied for hostel admission.',
+      );
+      return null;
+    } catch (_) {
+      return _netError;
+    }
+  }
+
+  // --- Helpers & CRUD ---
+  Rec? get currentStudent {
+    if (role != 'student') return null;
+    for (final r in mods['students']!.rows) {
+      if (r['sid'] == uid) return r;
+    }
+    return null;
+  }
+
+  List<Mod> get visibleMods => mods.values.where((m) => m.roles.contains(role)).toList();
+
+  List<Rec> get myNotifications => notifications.where((n) {
+        final t = n['target'] ?? '';
+        return t == 'all' || t == role || t == uid;
+      }).toList();
+
+  int get unreadNotifCount => myNotifications.where((n) => n['read'] != 'true').length;
+
+  Future<void> markAllNotifsRead() async {
+    for (final n in myNotifications) {
+      if (n['read'] != 'true' && n['_id'] != null) {
+        await _db.collection('notifications').doc(n['_id']).update({'read': 'true'});
+      }
+    }
+  }
+
+  void addNotif({
+    required String target,
+    required String title,
+    required String body,
+    bool urgent = false,
+  }) {
+    _db.collection('notifications').add({
+      'target': target,
+      'title': title,
+      'body': body,
+      'time': '${todayStr()} ${nowTimeStr()}',
+      'ts': DateTime.now().millisecondsSinceEpoch.toString(),
+      'read': 'false',
+      'urgent': urgent ? 'true' : 'false',
+    });
+  }
+
+  void create(Mod m, Rec r) {
+    final data = Map<String, String>.from(r)..remove('_id');
+    _db.collection(m.id).add(data);
+    if (m.id == 'notices') {
+      addNotif(target: 'all', title: 'Notice: ${data['title'] ?? ''}', body: data['body'] ?? '');
+    } else if (m.id == 'parcels' && (data['sid'] ?? '').isNotEmpty) {
+      addNotif(
+        target: data['sid']!,
+        title: 'Parcel Arrived at Main Gate',
+        body: 'Your ${data['courier'] ?? 'courier'} parcel is waiting at the security desk.',
+      );
+    }
+  }
+
+  void save(Mod m, Rec r) {
+    final id = r['_id'];
+    if (id == null || id.isEmpty) {
+      create(m, r);
+      return;
+    }
+    final data = Map<String, String>.from(r)..remove('_id');
+    _db.collection(m.id).doc(id).set(data);
+  }
+
+  void remove(Mod m, Rec r) {
+    final id = r['_id'];
+    if (id != null && id.isNotEmpty) {
+      _db.collection(m.id).doc(id).delete();
+    }
+  }
+
+  // Safely removes a student, frees their assigned room seat, and deletes credentials
+  Future<void> removeStudent(Rec stu) async {
+    updateStudentRoom(stu, '');
+    final sid = (stu['sid'] ?? '').trim();
+    if (sid.isNotEmpty) {
+      try {
+        await _db.collection('passwords').doc(_pid(sid)).delete();
+      } catch (_) {}
+    }
+    remove(mods['students']!, stu);
+  }
+
+  // Admin direct student creation with duplicate check, room sync & default password
+  String? createStudentDirectly(Rec stu) {
+    final sid = (stu['sid'] ?? '').trim();
+    if (sid.isEmpty) return 'Student ID is required';
+    if (mods['students']!.rows.any((r) => r['sid'] == sid)) {
+      return 'Student ID $sid already exists';
+    }
+    final assignedRoom = (stu['room'] ?? '').trim();
+    stu['room'] = '';
+    final err = updateStudentRoom(stu, assignedRoom);
+    if (err != null) return err;
+
+    create(mods['students']!, stu);
+    setStudentPassword(sid, sid);
+    return null;
+  }
+
+  String? updateStudentRoom(Rec stu, String newRoom) {
+    newRoom = newRoom.trim();
+    final oldRoom = (stu['room'] ?? '').trim();
+    if (newRoom == oldRoom) return null;
+
+    if (newRoom.isNotEmpty) {
+      final matches = mods['rooms']!.rows.where((r) => r['room'] == newRoom).toList();
+      if (matches.isEmpty) return 'Room $newRoom does not exist';
+      final target = matches.first;
+      final cap = int.tryParse(target['capacity'] ?? '1') ?? 1;
+      final occ = int.tryParse(target['occupied'] ?? '0') ?? 0;
+      if (occ >= cap) return 'Room $newRoom is already full ($occ/$cap)';
+      target['occupied'] = '${occ + 1}';
+      target['status'] = (occ + 1 >= cap) ? 'Full' : 'Available';
+      save(mods['rooms']!, target);
+    }
+
+    if (oldRoom.isNotEmpty) {
+      final oldMatches = mods['rooms']!.rows.where((r) => r['room'] == oldRoom).toList();
+      if (oldMatches.isNotEmpty) {
+        final prev = oldMatches.first;
+        final occ = (int.tryParse(prev['occupied'] ?? '1') ?? 1) - 1;
+        prev['occupied'] = '${occ < 0 ? 0 : occ}';
+        prev['status'] = 'Available';
+        save(mods['rooms']!, prev);
+      }
+    }
+
+    stu['room'] = newRoom;
+    return null;
+  }
+
+  String? approveRegistration(Rec req, String roomNo) {
+    final newStu = <String, String>{
+      'sid': req['sid'] ?? '',
+      'name': req['name'] ?? '',
+      'dept': req['dept'] ?? '',
+      'semester': req['semester'] ?? '',
+      'gender': req['gender'] ?? 'Male',
+      'age': req['age'] ?? '20',
+      'phone': req['phone'] ?? '',
+      'room': '',
+      'address': req['address'] ?? '',
+      'guardian': req['guardian'] ?? '',
+      'status': 'Active',
+    };
+    final err = updateStudentRoom(newStu, roomNo);
+    if (err != null) return err;
+
+    create(mods['students']!, newStu);
+    req['status'] = 'Approved';
+    save(mods['requests']!, req);
+    addNotif(
+      target: newStu['sid']!,
+      title: 'Hostel Registration Approved',
+      body: 'Welcome! You have been assigned Room ${roomNo.trim().isEmpty ? 'TBD' : roomNo.trim()}.',
+    );
+    return null;
+  }
+
+  void rejectRegistration(Rec req) {
+    req['status'] = 'Rejected';
+    save(mods['requests']!, req);
+  }
+
+  // --- 11 Smart Unique Feature Actions ---
+
+  // 1. Emergency SOS
+  Future<void> triggerSos(String type, String note) async {
+    final stu = currentStudent;
+    final name = stu?['name'] ?? uid;
+    final room = (stu?['room']?.isNotEmpty == true) ? stu!['room']! : 'Unknown';
+    create(mods['sos']!, {
+      'sid': uid,
+      'name': name,
+      'room': room,
+      'type': type,
+      'note': note.trim().isEmpty ? 'Immediate help needed!' : note.trim(),
+      'time': '${todayStr()} ${nowTimeStr()}',
+      'status': 'Active',
+    });
+    for (final target in ['admin', 'warden', 'guard']) {
+      addNotif(
+        target: target,
+        title: 'URGENT SOS: $type ($name)',
+        body: 'Room $room needs immediate assistance! ${note.trim()}',
+        urgent: true,
+      );
+    }
+  }
+
+  // 2. Digital Gate Pass
+  Future<String?> requestGatePass({
+    required String destination,
+    required String reason,
+    required String outDate,
+    required String returnDate,
+  }) async {
+    if (destination.trim().isEmpty || reason.trim().isEmpty) {
+      return 'Destination and reason are required';
+    }
+    final stu = currentStudent;
+    final code = 'GP-${1000 + Random().nextInt(9000)}';
+    create(mods['gatepass']!, {
+      'sid': uid,
+      'name': stu?['name'] ?? uid,
+      'room': (stu?['room']?.isNotEmpty == true) ? stu!['room']! : '-',
+      'destination': destination.trim(),
+      'reason': reason.trim(),
+      'outDate': outDate.trim().isEmpty ? todayStr() : outDate.trim(),
+      'returnDate': returnDate.trim().isEmpty ? todayStr() : returnDate.trim(),
+      'code': code,
+      'status': 'Pending',
+    });
+    addNotif(
+      target: 'warden',
+      title: 'Gate Pass Request (${stu?['name'] ?? uid})',
+      body: 'Destination: ${destination.trim()} ($code)',
+    );
+    return null;
+  }
+
+  void updateGatePassStatus(Rec r, String newStatus) {
+    r['status'] = newStatus;
+    save(mods['gatepass']!, r);
+    addNotif(
+      target: r['sid'] ?? '',
+      title: 'Gate Pass $newStatus',
+      body: 'Your pass ${r['code']} for ${r['destination']} is now $newStatus.',
+    );
+    if (newStatus == 'Approved') {
+      addNotif(
+        target: 'guard',
+        title: 'Approved Gate Pass: ${r['code']}',
+        body: '${r['name']} (Room ${r['room']}) approved to exit.',
+      );
+    }
+  }
+
+  // 5. Anonymous Whistleblower Box
+  Future<String> submitAnonymousReport({
+    required String category,
+    required String location,
+    required String details,
+  }) async {
+    final code = 'ANON-${100000 + Random.secure().nextInt(900000)}';
+    create(mods['whistleblower']!, {
+      'trackCode': code,
+      'category': category,
+      'location': location.trim().isEmpty ? 'Unspecified' : location.trim(),
+      'details': details.trim(),
+      'date': todayStr(),
+      'status': 'Received',
+      'adminReply': 'Pending admin review',
+    });
+    addNotif(
+      target: 'admin',
+      title: 'Confidential Anonymous Report',
+      body: 'Category: $category at ${location.trim().isEmpty ? 'Unspecified' : location.trim()}. Code: $code',
+      urgent: true,
+    );
+    return code;
+  }
+
+  Rec? trackAnonymousReport(String code) {
+    final clean = code.trim().toUpperCase();
+    for (final r in mods['whistleblower']!.rows) {
+      if ((r['trackCode'] ?? '').toUpperCase() == clean) return r;
+    }
+    return null;
+  }
+
+  // 7. Sick & Medicine Support
+  Future<void> submitSickRequest({
+    required String symptom,
+    required String need,
+    required String note,
+  }) async {
+    final stu = currentStudent;
+    create(mods['sick']!, {
+      'sid': uid,
+      'name': stu?['name'] ?? uid,
+      'room': (stu?['room']?.isNotEmpty == true) ? stu!['room']! : '-',
+      'symptom': symptom.trim(),
+      'need': need,
+      'note': note.trim(),
+      'date': '${todayStr()} ${nowTimeStr()}',
+      'status': 'Pending',
+    });
+    for (final t in ['warden', 'admin']) {
+      addNotif(
+        target: t,
+        title: 'Sick Assistance: ${stu?['name'] ?? uid}',
+        body: 'Room ${stu?['room'] ?? '-'} needs $need ($symptom).',
+        urgent: true,
+      );
+    }
+  }
+
+  // 8. Laundry & Common Facility Slot Booking
+  Future<String?> bookLaundrySlot({
+    required String facility,
+    required String date,
+    required String slot,
+  }) async {
+    if (date.trim().isEmpty) return 'Date is required';
+    final conflict = mods['laundry']!.rows.any((r) =>
+        r['facility'] == facility &&
+        r['date'] == date &&
+        r['slot'] == slot &&
+        r['status'] == 'Booked');
+    if (conflict) {
+      return '$facility is already booked for $slot on $date.';
+    }
+    final stu = currentStudent;
+    create(mods['laundry']!, {
+      'sid': uid,
+      'name': stu?['name'] ?? uid,
+      'facility': facility,
+      'date': date,
+      'slot': slot,
+      'status': 'Booked',
+    });
+    return null;
+  }
+
+  // 9. Study Room & Quiet Hours
+  Future<String?> bookStudyRoom({
+    required String type,
+    required String seat,
+    required String date,
+    required String slot,
+    required String note,
+  }) async {
+    if (type == 'Seat Reservation') {
+      final conflict = mods['studyroom']!.rows.any((r) =>
+          r['type'] == 'Seat Reservation' &&
+          r['seat'] == seat &&
+          r['date'] == date &&
+          r['slot'] == slot &&
+          r['status'] == 'Active');
+      if (conflict) {
+        return '$seat is already reserved for $slot on $date.';
+      }
+    } else if (note.trim().isEmpty) {
+      return 'Please describe the noise issue.';
+    }
+    final stu = currentStudent;
+    create(mods['studyroom']!, {
+      'sid': uid,
+      'name': stu?['name'] ?? uid,
+      'type': type,
+      'seat': seat,
+      'date': date,
+      'slot': slot,
+      'note': note.trim(),
+      'status': 'Active',
+    });
+    if (type == 'Quiet Hours Report') {
+      addNotif(
+        target: 'warden',
+        title: 'Quiet Hours Noise Report',
+        body: 'Reported by ${stu?['name'] ?? uid}: ${note.trim()}',
+      );
+    }
+    return null;
+  }
+
+  // 10. Room Swap Marketplace
+  Future<String?> requestRoomSwap({
+    required String desiredRoom,
+    required String preference,
+  }) async {
+    final stu = currentStudent;
+    if (stu == null || (stu['room'] ?? '').isEmpty) {
+      return 'You must have an assigned room to request a swap.';
+    }
+    create(mods['roomswap']!, {
+      'sid': uid,
+      'name': stu['name'] ?? uid,
+      'currentRoom': stu['room'] ?? '',
+      'desiredRoom': desiredRoom.trim(),
+      'preference': preference,
+      'partnerSid': '',
+      'status': 'Open',
+    });
+    return null;
+  }
+
+  Future<String?> acceptRoomSwap(Rec swapRec) async {
+    final me = currentStudent;
+    if (me == null || (me['room'] ?? '').isEmpty) {
+      return 'You need an assigned room to match a swap.';
+    }
+    if (swapRec['sid'] == uid) return 'You cannot swap with your own request.';
+    if (swapRec['status'] != 'Open') return 'This swap request is no longer open.';
+    swapRec['partnerSid'] = uid;
+    swapRec['status'] = 'Matched';
+    save(mods['roomswap']!, swapRec);
+    addNotif(
+      target: 'warden',
+      title: 'Mutual Room Swap Matched',
+      body: '${swapRec['sid']} and $uid agreed to swap rooms. Ready for approval.',
+    );
+    return null;
+  }
+
+  String? approveRoomSwap(Rec swapRec) {
+    final s1List = mods['students']!.rows.where((s) => s['sid'] == swapRec['sid']).toList();
+    final s2List = mods['students']!.rows.where((s) => s['sid'] == swapRec['partnerSid']).toList();
+    if (s1List.isEmpty || s2List.isEmpty) {
+      return 'Both students must be active to complete a mutual swap.';
+    }
+    final s1 = s1List.first;
+    final s2 = s2List.first;
+    final r1 = s1['room'] ?? '';
+    final r2 = s2['room'] ?? '';
+    if (r1 == r2) return 'Both students are already in the same room.';
+
+    s1['room'] = r2;
+    s2['room'] = r1;
+    save(mods['students']!, s1);
+    save(mods['students']!, s2);
+    swapRec['status'] = 'Approved';
+    save(mods['roomswap']!, swapRec);
+    addNotif(target: s1['sid']!, title: 'Room Swap Approved', body: 'Your new room is $r2.');
+    addNotif(target: s2['sid']!, title: 'Room Swap Approved', body: 'Your new room is $r1.');
+    return null;
+  }
+
+  // 11. Smart Auto No-Dues Clearance Certificate
+  Future<Rec> runAutoClearanceCheck() async {
+    final stu = currentStudent;
+    final room = stu?['room'] ?? '';
+
+    final hasDue = mods['payments']!.rows.any((p) => p['sid'] == uid && p['status'] != 'Paid');
+    final hasDamagedAsset = mods['assets']!.rows.any((a) =>
+        (a['sid'] == uid || (room.isNotEmpty && a['room'] == room)) &&
+        (a['bed'] == 'Damaged' ||
+            a['fan'] == 'Damaged' ||
+            a['light'] == 'Damaged' ||
+            a['table'] == 'Damaged' ||
+            a['keys'] == 'Missing'));
+    final hasOpenComplaint = mods['complaints']!.rows.any((c) => c['sid'] == uid && c['status'] != 'Resolved');
+
+    final allClear = !hasDue && !hasDamagedAsset && !hasOpenComplaint;
+    final certNo = allClear ? 'SEU-CLR-${10000 + Random().nextInt(90000)}' : 'BLOCKED';
+
+    final existing = mods['clearance']!.rows.where((c) => c['sid'] == uid).toList();
+    final rec = <String, String>{
+      if (existing.isNotEmpty && existing.first['_id'] != null) '_id': existing.first['_id']!,
+      'sid': uid,
+      'name': stu?['name'] ?? uid,
+      'room': room,
+      'duesCheck': hasDue ? 'Pending Due' : 'Clear',
+      'assetsCheck': hasDamagedAsset ? 'Damaged Item' : 'Clear',
+      'complaintsCheck': hasOpenComplaint ? 'Open Issue' : 'Clear',
+      'certNo': certNo,
+      'date': todayStr(),
+      'status': allClear ? 'Verified' : 'Blocked',
+    };
+    save(mods['clearance']!, rec);
+
+    if (allClear) {
+      addNotif(
+        target: 'admin',
+        title: 'Auto-Clearance Verified',
+        body: '${stu?['name'] ?? uid} ($uid) passed all No-Dues checks ($certNo).',
+      );
+    }
+    return rec;
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+}
