@@ -1,99 +1,6 @@
 import 'package:flutter/material.dart';
 import 'store.dart';
 
-const Color _navy = Color(0xFF0F2942);
-const Color _teal = Color(0xFF0D9488);
-
-// ==================== RESPONSIVE HELPERS ====================
-const BoxConstraints _sheetConstraints = BoxConstraints(maxWidth: 620);
-const List<BoxShadow> _softShadow = [
-  BoxShadow(color: Color(0x14000000), blurRadius: 20, offset: Offset(0, 8)),
-];
-
-double _sw(BuildContext c) => MediaQuery.of(c).size.width;
-bool isDesktop(BuildContext c) => _sw(c) >= 1100;
-
-int gridCols(BuildContext c) {
-  final w = _sw(c);
-  if (w < 600) return 2;
-  if (w < 900) return 3;
-  if (w < 1400) return 4;
-  return 5;
-}
-
-class AppBody extends StatelessWidget {
-  final Widget child;
-  final double maxWidth;
-  const AppBody({super.key, required this.child, this.maxWidth = 900});
-  @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: child,
-        ),
-      );
-}
-
-// ==================== DATE/TIME PICKER HELPERS ====================
-Future<void> pickDateInto(
-    BuildContext ctx, TextEditingController ctl) async {
-  final now = DateTime.now();
-  DateTime initial = now;
-  try {
-    if (ctl.text.trim().isNotEmpty) {
-      final parts = ctl.text.trim().split('-');
-      if (parts.length == 3) {
-        initial = DateTime(int.parse(parts[0]), int.parse(parts[1]),
-            int.parse(parts[2]));
-      }
-    }
-  } catch (_) {}
-  final picked = await showDatePicker(
-    context: ctx,
-    initialDate: initial,
-    firstDate: DateTime(now.year - 2),
-    lastDate: DateTime(now.year + 2),
-    builder: (c, child) => Theme(
-      data: Theme.of(c)
-          .copyWith(colorScheme: const ColorScheme.light(primary: _navy)),
-      child: child!,
-    ),
-  );
-  if (picked != null) {
-    ctl.text =
-        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
-  }
-}
-
-Future<void> pickTimeInto(
-    BuildContext ctx, TextEditingController ctl) async {
-  TimeOfDay initial = TimeOfDay.now();
-  try {
-    if (ctl.text.trim().isNotEmpty) {
-      final parts = ctl.text.trim().split(':');
-      if (parts.length >= 2) {
-        initial = TimeOfDay(
-            hour: int.parse(parts[0]), minute: int.parse(parts[1]));
-      }
-    }
-  } catch (_) {}
-  final picked = await showTimePicker(
-    context: ctx,
-    initialTime: initial,
-    builder: (c, child) => Theme(
-      data: Theme.of(c)
-          .copyWith(colorScheme: const ColorScheme.light(primary: _navy)),
-      child: child!,
-    ),
-  );
-  if (picked != null) {
-    ctl.text =
-        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
-  }
-}
-
-// ==================== STUDENT HOME ====================
 class StudentHome extends StatefulWidget {
   const StudentHome({super.key});
   @override
@@ -133,70 +40,46 @@ class _StudentHomeState extends State<StudentHome> {
         final content = AppBody(maxWidth: 900, child: pages[_tab]);
 
         return Scaffold(
-          backgroundColor: const Color(0xFFF4F6FA),
-          appBar: AppBar(
-            backgroundColor: _navy,
-            foregroundColor: Colors.white,
-            title: const Text('SEU Smart Hostel',
-                style: TextStyle(fontWeight: FontWeight.w800)),
-            actions: [
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.notifications_rounded),
-                    onPressed: () => _openNotifications(s),
-                  ),
-                  if (unread > 0)
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                            color: Color(0xFFEF4444), shape: BoxShape.circle),
-                        child: Text('$unread',
-                            style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white)),
-                      ),
-                    ),
-                ],
+          backgroundColor: bg,
+          body: SafeArea(
+            top: false,
+            child: Column(children: [
+              _topBar(s, unread),
+              Expanded(
+                child: desktop
+                    ? Row(children: [
+                        NavigationRail(
+                          selectedIndex: _tab,
+                          onDestinationSelected: (i) =>
+                              setState(() => _tab = i),
+                          labelType: NavigationRailLabelType.all,
+                          backgroundColor: Colors.white,
+                          indicatorColor: primary.withAlpha(28),
+                          selectedIconTheme:
+                              const IconThemeData(color: primary),
+                          selectedLabelTextStyle: const TextStyle(
+                              color: primary, fontWeight: FontWeight.w700),
+                          destinations: List.generate(
+                            labels.length,
+                            (i) => NavigationRailDestination(
+                              icon: Icon(icons[i]),
+                              selectedIcon: Icon(icons[i], color: primary),
+                              label: Text(labels[i]),
+                            ),
+                          ),
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: content),
+                      ])
+                    : content,
               ),
-              IconButton(
-                  icon: const Icon(Icons.logout_rounded),
-                  tooltip: 'Logout',
-                  onPressed: s.logout),
-            ],
+            ]),
           ),
-          body: desktop
-              ? Row(children: [
-                  NavigationRail(
-                    selectedIndex: _tab,
-                    onDestinationSelected: (i) => setState(() => _tab = i),
-                    labelType: NavigationRailLabelType.all,
-                    backgroundColor: Colors.white,
-                    indicatorColor: _navy.withAlpha(28),
-                    selectedIconTheme: const IconThemeData(color: _navy),
-                    selectedLabelTextStyle: const TextStyle(
-                        color: _navy, fontWeight: FontWeight.w700),
-                    destinations: List.generate(
-                      labels.length,
-                      (i) => NavigationRailDestination(
-                        icon: Icon(icons[i]),
-                        selectedIcon: Icon(icons[i], color: _navy),
-                        label: Text(labels[i]),
-                      ),
-                    ),
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(child: content),
-                ])
-              : content,
           bottomNavigationBar: desktop
               ? null
               : NavigationBar(
+                  backgroundColor: Colors.white,
+                  indicatorColor: primary.withAlpha(30),
                   selectedIndex: _tab,
                   onDestinationSelected: (i) => setState(() => _tab = i),
                   destinations: List.generate(
@@ -210,7 +93,84 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- TAB 1: DASHBOARD ---
+  Widget _topBar(Store s, int unread) {
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+                gradient: brandGradient,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: strongShadow),
+            child: const Icon(Icons.apartment_rounded,
+                color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text('SEU Smart Hostel',
+                style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 17,
+                    letterSpacing: -0.3)),
+          ),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              InkWell(
+                onTap: () => _openNotifications(s),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: softShadow),
+                  child: const Icon(Icons.notifications_rounded,
+                      color: ink, size: 20),
+                ),
+              ),
+              if (unread > 0)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    constraints:
+                        const BoxConstraints(minWidth: 18, minHeight: 18),
+                    decoration: const BoxDecoration(
+                        color: coral, shape: BoxShape.circle),
+                    child: Text('$unread',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: s.logout,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: softShadow),
+              child: const Icon(Icons.logout_rounded, color: ink, size: 20),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  // ---------- DASHBOARD ----------
   Widget _buildDashboard(Store s, Rec? stu) {
     final notices = s.mods['notices']!.rows;
     final myParcels = s.mods['parcels']!
@@ -226,167 +186,235 @@ class _StudentHomeState extends State<StudentHome> {
       padding: const EdgeInsets.all(16),
       children: [
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-                colors: [_navy, Color(0xFF1E3A5F)]),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: _softShadow,
+            gradient: darkBrandGradient,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: strongShadow,
           ),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Welcome, ${stu?['name'] ?? s.uid}',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, runSpacing: 6, children: [
-              _chip('ID: ${s.uid}', Colors.white24, Colors.white),
-              _chip('Room: ${_valOrDash(stu?['room'], 'Unassigned')}', _teal,
-                  Colors.white),
-              if (myParcels > 0)
-                _chip('$myParcels Parcel at Gate', const Color(0xFF9333EA),
-                    Colors.white),
-            ]),
-          ]),
+          child: Stack(
+            children: [
+              Positioned(
+                top: -30,
+                right: -30,
+                child: Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withAlpha(20)),
+                ),
+              ),
+              Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Welcome, ${stu?['name'] ?? s.uid}',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3)),
+                    const SizedBox(height: 12),
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      _chip('ID: ${s.uid}', Colors.white.withAlpha(40),
+                          Colors.white),
+                      _chip(
+                          'Room: ${_valOrDash(stu?['room'], 'Unassigned')}',
+                          Colors.white.withAlpha(40),
+                          Colors.white),
+                      if (myParcels > 0)
+                        _chip('$myParcels Parcel', Colors.white.withAlpha(40),
+                            Colors.white),
+                    ]),
+                  ]),
+            ],
+          ),
         ),
-        const SizedBox(height: 14),
-
+        const SizedBox(height: 16),
         // SOS
         InkWell(
           onTap: _openSosSheet,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           child: Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: const Color(0xFFFEE2E2),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFEF4444), width: 1.5),
+              gradient: sosGradient,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                    color: coral.withAlpha(80),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10)),
+              ],
             ),
-            child: const Row(children: [
-              CircleAvatar(
-                  backgroundColor: Color(0xFFDC2626),
-                  child: Icon(Icons.sos_rounded, color: Colors.white)),
-              SizedBox(width: 14),
-              Expanded(
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                    color: Colors.white.withAlpha(50),
+                    borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.sos_rounded,
+                    color: Colors.white, size: 26),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Emergency SOS Panic Button',
+                      Text('Emergency SOS',
                           style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF991B1B),
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
                               fontSize: 16)),
-                      Text(
-                          'Tap to alert Admin, Warden & Guard immediately',
+                      Text('Tap to alert staff immediately',
                           style: TextStyle(
-                              color: Color(0xFFB91C1C), fontSize: 12)),
+                              color: Colors.white70, fontSize: 12)),
                     ]),
               ),
-              Icon(Icons.chevron_right_rounded, color: Color(0xFFDC2626)),
+              const Icon(Icons.chevron_right_rounded, color: Colors.white),
             ]),
           ),
         ),
-
         if (activePass.isNotEmpty) ...[
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFECFDF5),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF10B981)),
-            ),
+                gradient: successGradient,
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [
+                  BoxShadow(
+                      color: mint.withAlpha(60),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8))
+                ]),
             child: Row(children: [
               const Icon(Icons.verified_rounded,
-                  color: Color(0xFF059669), size: 32),
+                  color: Colors.white, size: 32),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                          'Approved Gate Pass: ${activePass.first['code']}',
+                      Text('Gate Pass: ${activePass.first['code']}',
                           style: const TextStyle(
                               fontWeight: FontWeight.w800,
-                              color: Color(0xFF065F46))),
-                      Text(
-                          'To ${activePass.first['destination']} • Show at Main Gate',
+                              color: Colors.white,
+                              fontSize: 14)),
+                      Text('To ${activePass.first['destination']}',
                           style: const TextStyle(
-                              fontSize: 12, color: Color(0xFF047857))),
+                              fontSize: 12, color: Colors.white70)),
                     ]),
               ),
             ]),
           ),
         ],
-
-        const SizedBox(height: 18),
-        const Text('Hostel Notice Board',
+        const SizedBox(height: 20),
+        const Text('Notice Board',
             style: TextStyle(
-                fontSize: 17, fontWeight: FontWeight.w800, color: _navy)),
-        const SizedBox(height: 8),
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3)),
+        const SizedBox(height: 10),
         if (notices.isEmpty)
-          const Card(
-              child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('No notices published yet.')))
+          const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No notices published yet.',
+                  style: TextStyle(color: muted)))
         else
-          ...notices.map((n) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-                child: ExpansionTile(
-                  leading: const Icon(Icons.campaign_rounded,
-                      color: Color(0xFFD97706)),
-                  title: Text(n['title'] ?? '',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(
-                    '${n['category'] ?? 'General'} • ${n['date'] ?? ''} • By ${n['by'] ?? 'Admin'}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  children: [
-                    Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(n['body'] ?? '')),
-                  ],
-                ),
-              )),
+          ...notices.map((n) {
+            final cats = {
+              'Urgent': coral,
+              'Exam': primary,
+              'Meal': amber,
+              'Rule': violet,
+              'General': mint,
+            };
+            final accent = cats[n['category']] ?? mint;
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: softShadow),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(width: 5, color: accent),
+                      Expanded(
+                        child: ExpansionTile(
+                          shape: const RoundedRectangleBorder(
+                              borderRadius: BorderRadius.all(
+                                  Radius.circular(0))),
+                          leading: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                                color: accent.withAlpha(30),
+                                borderRadius: BorderRadius.circular(10)),
+                            child: Icon(Icons.campaign_rounded,
+                                color: accent, size: 18),
+                          ),
+                          title: Text(n['title'] ?? '',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800, fontSize: 14)),
+                          subtitle: Text(
+                            '${n['category'] ?? 'General'} • ${n['date'] ?? ''}',
+                            style: const TextStyle(
+                                fontSize: 11, color: muted),
+                          ),
+                          childrenPadding:
+                              const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          children: [
+                            Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(n['body'] ?? '',
+                                    style: const TextStyle(
+                                        fontSize: 13, height: 1.5))),
+                          ],
+                        ),
+                      ),
+                    ]),
+              ),
+            );
+          }),
       ],
     );
   }
 
-  // --- TAB 2: SMART HUB (adaptive grid) ---
+  Widget _chip(String text, Color bgColor, Color fg) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+            color: bgColor, borderRadius: BorderRadius.circular(20)),
+        child: Text(text,
+            style: TextStyle(
+                color: fg, fontWeight: FontWeight.w700, fontSize: 11)),
+      );
+
+  // ---------- SMART HUB ----------
   Widget _buildSmartHub(Store s, Rec? stu) {
     final items = [
-      ('Emergency SOS', 'Urgent alert to staff', Icons.sos_rounded,
-          const Color(0xFFDC2626), _openSosSheet),
-      ('Digital Gate Pass', 'Night-out & home leave',
-          Icons.qr_code_2_rounded, const Color(0xFF0284C7),
+      ('Emergency SOS', 'Alert staff', Icons.sos_rounded, coral, _openSosSheet),
+      ('Gate Pass', 'Night-out leave', Icons.qr_code_2_rounded, sky,
           () => _openGatePassSheet(s)),
-      ('Parcel Locker', 'Courier arrival log',
-          Icons.local_shipping_rounded, const Color(0xFF9333EA),
+      ('Parcels', 'Courier log', Icons.local_shipping_rounded, violet,
           () => _openParcelSheet(s)),
-      ('Sick & Medicine', 'Room meal / doctor help',
-          Icons.medical_services_rounded, const Color(0xFFE11D48),
+      ('Sick & Meds', 'Medical help', Icons.medical_services_rounded, coral,
           () => _openSickSheet(s)),
-      ('Laundry & Facility', 'Book 1-hr time slot',
-          Icons.local_laundry_service_rounded, const Color(0xFF0891B2),
+      ('Laundry', 'Book slot', Icons.local_laundry_service_rounded, sky,
           () => _openLaundrySheet(s)),
-      ('Study Room', 'Seat & quiet hours', Icons.menu_book_rounded,
-          const Color(0xFF3730A3), () => _openStudyRoomSheet(s)),
-      ('Room Swap', 'Mutual room exchange', Icons.swap_horiz_rounded,
-          const Color(0xFF6D28D9), () => _openRoomSwapSheet(s)),
-      ('Lost & Found', 'Hostel lost/found board',
-          Icons.find_in_page_rounded, const Color(0xFFCA8A04),
+      ('Study Room', 'Seat booking', Icons.menu_book_rounded, primaryDark,
+          () => _openStudyRoomSheet(s)),
+      ('Room Swap', 'Exchange room', Icons.swap_horiz_rounded, violet,
+          () => _openRoomSwapSheet(s)),
+      ('Lost & Found', 'Item board', Icons.find_in_page_rounded, amber,
           () => _openLostFoundSheet(s)),
-      ('Anonymous Box', 'Private ragging report', Icons.shield_rounded,
-          const Color(0xFF1E293B), () => _openAnonymousSheet(s)),
-      ('Room Assets', 'Handover checklist', Icons.inventory_2_rounded,
-          const Color(0xFF0F766E), () => _openAssetsSheet(s, stu)),
-      ('No-Dues Clearance', 'Auto clearance cert',
-          Icons.verified_rounded, const Color(0xFF15803D),
+      ('Anonymous', 'Private report', Icons.shield_rounded, ink,
+          () => _openAnonymousSheet(s)),
+      ('Assets', 'Room checklist', Icons.inventory_2_rounded, mint,
+          () => _openAssetsSheet(s, stu)),
+      ('Clearance', 'No-dues cert', Icons.verified_rounded, mint,
           () => _openClearanceSheet(s)),
     ];
 
@@ -396,39 +424,55 @@ class _StudentHomeState extends State<StudentHome> {
         crossAxisCount: gridCols(context),
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 1.25,
+        childAspectRatio: 1.05,
       ),
       itemCount: items.length,
       itemBuilder: (_, idx) {
         final item = items[idx];
         return InkWell(
           onTap: item.$5,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: item.$4.withAlpha(60)),
-              boxShadow: _softShadow,
+              gradient: gradientFor(item.$4),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                    color: item.$4.withAlpha(60),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8)),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                CircleAvatar(
-                  backgroundColor: item.$4.withAlpha(30),
-                  child: Icon(item.$3, color: item.$4),
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                      color: Colors.white.withAlpha(60),
+                      borderRadius: BorderRadius.circular(12)),
+                  child: Icon(item.$3, color: Colors.white, size: 20),
                 ),
-                const SizedBox(height: 10),
-                Text(item.$1,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800, fontSize: 14)),
-                Text(item.$2,
-                    style:
-                        const TextStyle(color: Colors.grey, fontSize: 11),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.$1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            color: Colors.white,
+                            height: 1.15)),
+                    Text(item.$2,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            const TextStyle(color: Colors.white70, fontSize: 10)),
+                  ],
+                ),
               ],
             ),
           ),
@@ -437,7 +481,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- TAB 3: PAYMENTS & ATTENDANCE ---
+  // ---------- RECORDS ----------
   Widget _buildFinanceAndAttendance(Store s) {
     final pays =
         s.mods['payments']!.rows.where((p) => p['sid'] == s.uid).toList();
@@ -449,174 +493,239 @@ class _StudentHomeState extends State<StudentHome> {
       children: [
         const Text('My Payments',
             style: TextStyle(
-                fontSize: 17, fontWeight: FontWeight.w800, color: _navy)),
-        const SizedBox(height: 8),
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3)),
+        const SizedBox(height: 10),
         if (pays.isEmpty)
-          const Card(
-              child: Padding(
-                  padding: EdgeInsets.all(14),
-                  child: Text('No payment records yet.')))
+          const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('No payment records yet.',
+                  style: TextStyle(color: muted)))
         else
-          ...pays.map((p) => Card(
-                child: ListTile(
-                  leading: Icon(
-                    Icons.payments_rounded,
-                    color: p['status'] == 'Paid'
-                        ? const Color(0xFF059669)
-                        : const Color(0xFFDC2626),
+          ...pays.map((p) => Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: softShadow),
+                child: Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                        color: (p['status'] == 'Paid' ? mint : coral)
+                            .withAlpha(30),
+                        borderRadius: BorderRadius.circular(12)),
+                    child: Icon(Icons.payments_rounded,
+                        color: p['status'] == 'Paid' ? mint : coral,
+                        size: 20),
                   ),
-                  title: Text('${p['month']} — ৳${p['amount']}',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('${p['method']} • ${p['date']}'),
-                  trailing: _statusBadge(p['status'] ?? 'Due'),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${p['month']} — ৳${p['amount']}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800, fontSize: 14)),
+                          Text('${p['method']} • ${p['date']}',
+                              style: const TextStyle(
+                                  color: muted, fontSize: 11)),
+                        ]),
+                  ),
+                  _statusBadge(p['status'] ?? 'Due'),
+                ]),
               )),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         const Text('My Attendance',
             style: TextStyle(
-                fontSize: 17, fontWeight: FontWeight.w800, color: _navy)),
-        const SizedBox(height: 8),
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3)),
+        const SizedBox(height: 10),
         if (att.isEmpty)
-          const Card(
-              child: Padding(
-                  padding: EdgeInsets.all(14),
-                  child: Text('No attendance records yet.')))
+          const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('No attendance records yet.',
+                  style: TextStyle(color: muted)))
         else
-          ...att.map((a) => Card(
-                child: ListTile(
-                  leading: const Icon(Icons.fact_check_rounded,
-                      color: Color(0xFF4F46E5)),
-                  title: Text(a['date'] ?? '',
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('Time: ${a['time'] ?? '-'}'),
-                  trailing: _statusBadge(a['status'] ?? 'Present'),
-                ),
+          ...att.map((a) => Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: softShadow),
+                child: Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                        color: primary.withAlpha(30),
+                        borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.fact_check_rounded,
+                        color: primary, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(a['date'] ?? '',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800, fontSize: 14)),
+                          Text('Time: ${a['time'] ?? '-'}',
+                              style: const TextStyle(
+                                  color: muted, fontSize: 11)),
+                        ]),
+                  ),
+                  _statusBadge(a['status'] ?? 'Present'),
+                ]),
               )),
       ],
     );
   }
 
-  // --- TAB 4: COMPLAINTS ---
+  // ---------- COMPLAINTS ----------
   Widget _buildComplaints(Store s, Rec? stu) {
     final list =
         s.mods['complaints']!.rows.where((c) => c['sid'] == s.uid).toList();
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: _navy,
+        backgroundColor: primary,
         foregroundColor: Colors.white,
         onPressed: () => _openComplaintDialog(s, stu),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Report Issue'),
+        label: const Text('Report Issue',
+            style: TextStyle(fontWeight: FontWeight.w700)),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('My Maintenance Complaints',
+          const Text('My Complaints',
               style: TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.w800, color: _navy)),
-          const SizedBox(height: 8),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3)),
+          const SizedBox(height: 10),
           if (list.isEmpty)
-            const Card(
-                child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('No complaints submitted.')))
+            const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('No complaints submitted.',
+                    style: TextStyle(color: muted)))
           else
-            ...list.map((c) => Card(
-                  child: ListTile(
-                    title: Text('${c['category']} (Room ${c['room']})',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text('${c['issue']}\n${c['date']}'),
-                    isThreeLine: true,
-                    trailing: _statusBadge(c['status'] ?? 'Open'),
-                  ),
+            ...list.map((c) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: softShadow),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                            child: Text(
+                                '${c['category']} (Room ${c['room']})',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800, fontSize: 14)),
+                          ),
+                          _statusBadge(c['status'] ?? 'Open'),
+                        ]),
+                        const SizedBox(height: 4),
+                        Text(c['issue'] ?? '',
+                            style: const TextStyle(fontSize: 12)),
+                        Text(c['date'] ?? '',
+                            style:
+                                const TextStyle(color: muted, fontSize: 11)),
+                      ]),
                 )),
         ],
       ),
     );
   }
 
-  // --- TAB 5: PROFILE ---
+  // ---------- PROFILE ----------
   Widget _buildProfile(Store s, Rec? stu) {
     final displayName = _valOrDash(stu?['name'], s.uid);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: _navy,
-                  child: Text(
-                    displayName[0].toUpperCase(),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: softShadow),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                    gradient: brandGradient,
+                    borderRadius: BorderRadius.circular(16)),
+                child: Text(displayName[0].toUpperCase(),
                     style: const TextStyle(
                         color: Colors.white,
                         fontSize: 22,
-                        fontWeight: FontWeight.bold),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(displayName,
-                            style: const TextStyle(
-                                fontSize: 18, fontWeight: FontWeight.w800)),
-                        Text(
-                          'ID: ${s.uid} • ${_valOrDash(stu?['dept'], 'Student')} (${_valOrDash(stu?['semester'], 'Active')})',
-                          style: const TextStyle(color: Colors.grey),
-                        ),
-                      ]),
-                ),
-              ]),
-              const Divider(height: 24),
-              _kv('Room No', _valOrDash(stu?['room'], 'Unassigned')),
-              _kv('Phone', _valOrDash(stu?['phone'])),
-              _kv('Guardian', _valOrDash(stu?['guardian'])),
-              _kv('Address', _valOrDash(stu?['address'])),
-              const SizedBox(height: 16),
-              Row(children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openChangePasswordSheet(s),
-                    icon: const Icon(Icons.lock_reset_rounded),
-                    label: const Text('Change Password'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFDC2626)),
-                    onPressed: s.logout,
-                    icon: const Icon(Icons.logout_rounded),
-                    label: const Text('Logout'),
-                  ),
-                ),
-              ]),
+                        fontWeight: FontWeight.w900)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(displayName,
+                          style: const TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.w800)),
+                      Text(
+                          'ID: ${s.uid} • ${_valOrDash(stu?['dept'], 'Student')}',
+                          style: const TextStyle(color: muted, fontSize: 12)),
+                    ]),
+              ),
             ]),
-          ),
+            const SizedBox(height: 20),
+            _kv('Room No', _valOrDash(stu?['room'], 'Unassigned')),
+            _kv('Phone', _valOrDash(stu?['phone'])),
+            _kv('Guardian', _valOrDash(stu?['guardian'])),
+            _kv('Address', _valOrDash(stu?['address'])),
+            const SizedBox(height: 18),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _openChangePasswordSheet(s),
+                  icon: const Icon(Icons.lock_reset_rounded),
+                  label: const Text('Change Password'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: coral),
+                  onPressed: s.logout,
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('Logout'),
+                ),
+              ),
+            ]),
+          ]),
         ),
       ],
     );
   }
 
-  // --- SOS SHEET ---
+  // ---------- SOS SHEET ----------
   void _openSosSheet() {
     String type = 'Medical';
     final noteCtl = TextEditingController();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -625,11 +734,20 @@ class _StudentHomeState extends State<StudentHome> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Trigger Emergency SOS',
-                    style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFFDC2626))),
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                        gradient: sosGradient,
+                        borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.sos_rounded,
+                        color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  const Text('Emergency SOS',
+                      style: TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.w800)),
+                ]),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   value: type,
@@ -652,17 +770,36 @@ class _StudentHomeState extends State<StudentHome> {
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
-                  height: 48,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFDC2626)),
-                    icon: const Icon(Icons.sos_rounded),
-                    label: const Text('SEND URGENT SOS NOW'),
-                    onPressed: () async {
-                      await Store.i.triggerSos(type, noteCtl.text);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      _snack('SOS Alert sent to Admin, Warden & Guard!');
-                    },
+                  height: 52,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        gradient: sosGradient,
+                        borderRadius: BorderRadius.circular(16)),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () async {
+                          await Store.i.triggerSos(type, noteCtl.text);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          _snack('SOS Alert sent!');
+                        },
+                        child: const Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.sos_rounded, color: Colors.white),
+                              SizedBox(width: 8),
+                              Text('SEND URGENT SOS',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.5)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ]),
@@ -671,7 +808,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- GATE PASS SHEET ---
+  // ---------- GATE PASS ----------
   void _openGatePassSheet(Store s) {
     final dest = TextEditingController();
     final reason = TextEditingController();
@@ -684,8 +821,8 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -695,10 +832,23 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Night-Out / Home-Leave Gate Pass',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 12),
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          gradient: gradientFor(sky),
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.qr_code_2_rounded,
+                          color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text('Digital Gate Pass',
+                          style: TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
                   TextField(
                       controller: dest,
                       decoration: const InputDecoration(
@@ -721,7 +871,6 @@ class _StudentHomeState extends State<StudentHome> {
                               const Icon(Icons.calendar_month_rounded),
                           suffixIcon: IconButton(
                             icon: const Icon(Icons.today_rounded),
-                            tooltip: 'Pick date',
                             onPressed: () => pickDateInto(ctx, outDate),
                           ),
                         ),
@@ -737,7 +886,6 @@ class _StudentHomeState extends State<StudentHome> {
                               const Icon(Icons.calendar_month_rounded),
                           suffixIcon: IconButton(
                             icon: const Icon(Icons.today_rounded),
-                            tooltip: 'Pick date',
                             onPressed: () => pickDateInto(ctx, retDate),
                           ),
                         ),
@@ -748,14 +896,12 @@ class _StudentHomeState extends State<StudentHome> {
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(err!,
-                            style: const TextStyle(color: Colors.red))),
+                            style: const TextStyle(color: coral))),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    height: 50,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: _navy,
-                          minimumSize: const Size(0, 48)),
                       onPressed: () async {
                         final e = await s.requestGatePass(
                           destination: dest.text,
@@ -767,24 +913,24 @@ class _StudentHomeState extends State<StudentHome> {
                           set(() => err = e);
                         } else {
                           if (ctx.mounted) Navigator.pop(ctx);
-                          _snack('Gate Pass request sent to Warden!');
+                          _snack('Gate Pass sent to Warden!');
                         }
                       },
-                      child: const Text('Request Digital Gate Pass'),
+                      child: const Text('Request Pass'),
                     ),
                   ),
                   if (myPasses.isNotEmpty) ...[
                     const Divider(height: 24),
-                    const Text('My Gate Passes',
+                    const Text('My Passes',
                         style: TextStyle(fontWeight: FontWeight.w700)),
                     ...myPasses.map((g) => ListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: Text(
-                              '${g['code']} • ${g['destination']}',
+                          title: Text('${g['code']} • ${g['destination']}',
                               style: const TextStyle(
-                                  fontWeight: FontWeight.w700)),
-                          subtitle: Text(
-                              '${g['outDate']} to ${g['returnDate']}'),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13)),
+                          subtitle: Text('${g['outDate']} → ${g['returnDate']}',
+                              style: const TextStyle(fontSize: 11)),
                           trailing: _statusBadge(g['status'] ?? 'Pending'),
                         )),
                   ],
@@ -795,46 +941,73 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- PARCEL SHEET ---
+  // ---------- PARCEL ----------
   void _openParcelSheet(Store s) {
     final parcels =
         s.mods['parcels']!.rows.where((p) => p['sid'] == s.uid).toList();
     showModalBottomSheet(
       context: context,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (_) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Parcel & Courier Locker Log',
-                  style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w800)),
+              Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                      gradient: gradientFor(violet),
+                      borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.local_shipping_rounded,
+                      color: Colors.white, size: 20),
+                ),
+                const SizedBox(width: 12),
+                const Text('My Parcels',
+                    style:
+                        TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ]),
               const SizedBox(height: 12),
               if (parcels.isEmpty)
                 const Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text('No parcels logged for your ID yet.'))
+                    child: Text('No parcels logged for your ID yet.',
+                        style: TextStyle(color: muted)))
               else
-                ...parcels.map((p) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.local_shipping_rounded,
-                          color: Color(0xFF9333EA)),
-                      title: Text(p['courier'] ?? 'Courier',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700)),
-                      subtitle: Text(
-                          'Arrived: ${p['arrivedAt']} • ${p['tracking'] ?? ''}'),
-                      trailing: _statusBadge(p['status'] ?? 'At Gate'),
+                ...parcels.map((p) => Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14)),
+                      child: Row(children: [
+                        const Icon(Icons.local_shipping_rounded,
+                            color: violet, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(p['courier'] ?? 'Courier',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13)),
+                                Text('Arrived: ${p['arrivedAt']}',
+                                    style: const TextStyle(
+                                        color: muted, fontSize: 11)),
+                              ]),
+                        ),
+                        _statusBadge(p['status'] ?? 'At Gate'),
+                      ]),
                     )),
             ]),
       ),
     );
   }
 
-  // --- SICK SHEET ---
+  // ---------- SICK ----------
   void _openSickSheet(Store s) {
     final symptom = TextEditingController();
     final note = TextEditingController();
@@ -846,8 +1019,8 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -857,14 +1030,25 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Sick Leave & Medicine Request',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800)),
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          gradient: gradientFor(coral),
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.medical_services_rounded,
+                          color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text('Sick Request',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800)),
+                  ]),
                   const SizedBox(height: 12),
                   TextField(
                       controller: symptom,
                       decoration: const InputDecoration(
-                          labelText: 'Symptoms (e.g. Fever)',
+                          labelText: 'Symptoms',
                           prefixIcon: Icon(Icons.sick_rounded))),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
@@ -887,23 +1071,21 @@ class _StudentHomeState extends State<StudentHome> {
                   TextField(
                       controller: note,
                       decoration: const InputDecoration(
-                          labelText: 'Medicine / Extra Note',
-                          prefixIcon: Icon(Icons.notes_rounded))),
+                          labelText: 'Note', prefixIcon: Icon(Icons.notes_rounded))),
                   if (err != null)
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(err!,
-                            style: const TextStyle(color: Colors.red))),
+                            style: const TextStyle(color: coral))),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    height: 50,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFE11D48),
-                          minimumSize: const Size(0, 48)),
+                      style: FilledButton.styleFrom(backgroundColor: coral),
                       onPressed: () async {
                         if (symptom.text.trim().isEmpty) {
-                          set(() => err = 'Please enter your symptoms');
+                          set(() => err = 'Please enter symptoms');
                           return;
                         }
                         await s.submitSickRequest(
@@ -911,17 +1093,19 @@ class _StudentHomeState extends State<StudentHome> {
                             need: need,
                             note: note.text);
                         if (ctx.mounted) Navigator.pop(ctx);
-                        _snack('Sick assistance request sent to Warden!');
+                        _snack('Request sent to Warden!');
                       },
-                      child: const Text('Request Assistance'),
+                      child: const Text('Request Help'),
                     ),
                   ),
                   if (mySick.isNotEmpty) ...[
                     const Divider(height: 20),
                     ...mySick.map((x) => ListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: Text('${x['need']} — ${x['symptom']}'),
-                          subtitle: Text(x['date'] ?? ''),
+                          title: Text('${x['need']} — ${x['symptom']}',
+                              style: const TextStyle(fontSize: 13)),
+                          subtitle: Text(x['date'] ?? '',
+                              style: const TextStyle(fontSize: 11)),
                           trailing: _statusBadge(x['status'] ?? 'Pending'),
                         )),
                   ],
@@ -932,7 +1116,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- LAUNDRY SHEET ---
+  // ---------- LAUNDRY ----------
   void _openLaundrySheet(Store s) {
     String facility = 'Washing Machine 1';
     String slot = '16:00-17:00';
@@ -944,8 +1128,8 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -955,9 +1139,20 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Laundry & Facility Booking',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800)),
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          gradient: gradientFor(sky),
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.local_laundry_service_rounded,
+                          color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text('Laundry Booking',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800)),
+                  ]),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: facility,
@@ -984,7 +1179,6 @@ class _StudentHomeState extends State<StudentHome> {
                       prefixIcon: const Icon(Icons.calendar_month_rounded),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.today_rounded),
-                        tooltip: 'Pick date',
                         onPressed: () => pickDateInto(ctx, dateCtl),
                       ),
                     ),
@@ -1012,14 +1206,13 @@ class _StudentHomeState extends State<StudentHome> {
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(err!,
-                            style: const TextStyle(color: Colors.red))),
+                            style: const TextStyle(color: coral))),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    height: 50,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF0891B2),
-                          minimumSize: const Size(0, 48)),
+                      style: FilledButton.styleFrom(backgroundColor: sky),
                       onPressed: () async {
                         final e = await s.bookLaundrySlot(
                             facility: facility,
@@ -1029,18 +1222,20 @@ class _StudentHomeState extends State<StudentHome> {
                           set(() => err = e);
                         } else {
                           if (ctx.mounted) Navigator.pop(ctx);
-                          _snack('Slot booked successfully!');
+                          _snack('Slot booked!');
                         }
                       },
-                      child: const Text('Confirm Slot Booking'),
+                      child: const Text('Confirm Booking'),
                     ),
                   ),
                   if (myBookings.isNotEmpty) ...[
                     const Divider(height: 20),
                     ...myBookings.map((b) => ListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: Text('${b['facility']} (${b['slot']})'),
-                          subtitle: Text(b['date'] ?? ''),
+                          title: Text('${b['facility']} (${b['slot']})',
+                              style: const TextStyle(fontSize: 13)),
+                          subtitle: Text(b['date'] ?? '',
+                              style: const TextStyle(fontSize: 11)),
                           trailing: _statusBadge(b['status'] ?? 'Booked'),
                         )),
                   ],
@@ -1051,7 +1246,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- STUDY ROOM SHEET ---
+  // ---------- STUDY ROOM ----------
   void _openStudyRoomSheet(Store s) {
     String type = 'Seat Reservation';
     String seat = 'Seat A1';
@@ -1063,8 +1258,8 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1074,9 +1269,20 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Study Room & Quiet Hours',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800)),
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          gradient: gradientFor(primaryDark),
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.menu_book_rounded,
+                          color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text('Study Room',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800)),
+                  ]),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: type,
@@ -1093,13 +1299,8 @@ class _StudentHomeState extends State<StudentHome> {
                   DropdownButtonFormField<String>(
                     value: seat,
                     items: [
-                      'Seat A1',
-                      'Seat A2',
-                      'Seat A3',
-                      'Seat B1',
-                      'Seat B2',
-                      'Seat B3',
-                      'Quiet Zone'
+                      'Seat A1', 'Seat A2', 'Seat A3',
+                      'Seat B1', 'Seat B2', 'Seat B3', 'Quiet Zone'
                     ]
                         .map((e) =>
                             DropdownMenuItem(value: e, child: Text(e)))
@@ -1117,7 +1318,6 @@ class _StudentHomeState extends State<StudentHome> {
                       prefixIcon: const Icon(Icons.calendar_month_rounded),
                       suffixIcon: IconButton(
                         icon: const Icon(Icons.today_rounded),
-                        tooltip: 'Pick date',
                         onPressed: () => pickDateInto(ctx, dateCtl),
                       ),
                     ),
@@ -1126,10 +1326,8 @@ class _StudentHomeState extends State<StudentHome> {
                   DropdownButtonFormField<String>(
                     value: slot,
                     items: [
-                      '09:00-12:00',
-                      '14:00-17:00',
-                      '19:00-22:00',
-                      '22:00-01:00'
+                      '09:00-12:00', '14:00-17:00',
+                      '19:00-22:00', '22:00-01:00'
                     ]
                         .map((e) =>
                             DropdownMenuItem(value: e, child: Text(e)))
@@ -1143,20 +1341,20 @@ class _StudentHomeState extends State<StudentHome> {
                   TextField(
                       controller: note,
                       decoration: const InputDecoration(
-                          labelText: 'Notes / Noise Details',
+                          labelText: 'Notes',
                           prefixIcon: Icon(Icons.notes_rounded))),
                   if (err != null)
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(err!,
-                            style: const TextStyle(color: Colors.red))),
+                            style: const TextStyle(color: coral))),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    height: 50,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF3730A3),
-                          minimumSize: const Size(0, 48)),
+                          backgroundColor: primaryDark),
                       onPressed: () async {
                         final e = await s.bookStudyRoom(
                             type: type,
@@ -1169,13 +1367,13 @@ class _StudentHomeState extends State<StudentHome> {
                         } else {
                           if (ctx.mounted) Navigator.pop(ctx);
                           _snack(type == 'Seat Reservation'
-                              ? 'Study seat reserved!'
-                              : 'Quiet Hours report sent to Warden!');
+                              ? 'Seat reserved!'
+                              : 'Report sent!');
                         }
                       },
                       child: Text(type == 'Seat Reservation'
                           ? 'Reserve Seat'
-                          : 'Submit Noise Report'),
+                          : 'Submit Report'),
                     ),
                   ),
                 ]),
@@ -1185,7 +1383,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- ROOM SWAP SHEET ---
+  // ---------- ROOM SWAP ----------
   void _openRoomSwapSheet(Store s) {
     final desired = TextEditingController();
     String pref = 'Quiet';
@@ -1195,8 +1393,8 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1206,15 +1404,25 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Roommate Compatibility & Swap Market',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800)),
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          gradient: gradientFor(violet),
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.swap_horiz_rounded,
+                          color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text('Room Swap',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800)),
+                  ]),
                   const SizedBox(height: 12),
                   TextField(
                       controller: desired,
                       decoration: const InputDecoration(
-                          labelText:
-                              'Desired Room / Floor (e.g. 2nd Floor AC)',
+                          labelText: 'Desired Room',
                           prefixIcon: Icon(Icons.home_work_rounded))),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
@@ -1225,25 +1433,23 @@ class _StudentHomeState extends State<StudentHome> {
                         .toList(),
                     onChanged: (v) => set(() => pref = v!),
                     decoration: const InputDecoration(
-                        labelText: 'Roommate Lifestyle Preference',
+                        labelText: 'Preference',
                         prefixIcon: Icon(Icons.tune_rounded)),
                   ),
                   if (err != null)
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(err!,
-                            style: const TextStyle(color: Colors.red))),
+                            style: const TextStyle(color: coral))),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    height: 50,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF6D28D9),
-                          minimumSize: const Size(0, 48)),
+                      style: FilledButton.styleFrom(backgroundColor: violet),
                       onPressed: () async {
                         if (desired.text.trim().isEmpty) {
-                          set(() =>
-                              err = 'Enter your desired room or floor');
+                          set(() => err = 'Enter desired room');
                           return;
                         }
                         final e = await s.requestRoomSwap(
@@ -1252,21 +1458,23 @@ class _StudentHomeState extends State<StudentHome> {
                           set(() => err = e);
                         } else {
                           if (ctx.mounted) Navigator.pop(ctx);
-                          _snack('Swap listing posted!');
+                          _snack('Swap posted!');
                         }
                       },
-                      child: const Text('Post Room Swap Request'),
+                      child: const Text('Post Request'),
                     ),
                   ),
                   const Divider(height: 22),
-                  const Text('Open Swap Offers',
+                  const Text('Open Offers',
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   ...swaps.map((sw) => ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(
-                            'Room ${sw['currentRoom']} -> ${sw['desiredRoom']} (${sw['preference']})'),
-                        subtitle: Text(
-                            'By ${sw['name']} • Status: ${sw['status']}'),
+                            '${sw['currentRoom']} → ${sw['desiredRoom']}',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 13)),
+                        subtitle: Text('${sw['name']} • ${sw['preference']}',
+                            style: const TextStyle(fontSize: 11)),
                         trailing: (sw['status'] == 'Open' &&
                                 sw['sid'] != s.uid)
                             ? TextButton(
@@ -1274,9 +1482,9 @@ class _StudentHomeState extends State<StudentHome> {
                                   final e = await s.acceptRoomSwap(sw);
                                   if (ctx.mounted) Navigator.pop(ctx);
                                   _snack(e ??
-                                      'Swap matched! Waiting for Warden approval.');
+                                      'Matched! Waiting for approval.');
                                 },
-                                child: const Text('Match Swap'),
+                                child: const Text('Match'),
                               )
                             : _statusBadge(sw['status'] ?? 'Open'),
                       )),
@@ -1287,7 +1495,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- LOST & FOUND SHEET ---
+  // ---------- LOST & FOUND ----------
   void _openLostFoundSheet(Store s) {
     String type = 'Lost';
     final itemCtl = TextEditingController();
@@ -1297,8 +1505,8 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1308,9 +1516,20 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Lost & Found Digital Board',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800)),
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          gradient: gradientFor(amber),
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.find_in_page_rounded,
+                          color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text('Lost & Found',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800)),
+                  ]),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: type,
@@ -1333,15 +1552,14 @@ class _StudentHomeState extends State<StudentHome> {
                   TextField(
                       controller: locCtl,
                       decoration: const InputDecoration(
-                          labelText: 'Where Lost/Found',
+                          labelText: 'Location',
                           prefixIcon: Icon(Icons.place_rounded))),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    height: 50,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFCA8A04),
-                          minimumSize: const Size(0, 48)),
+                      style: FilledButton.styleFrom(backgroundColor: amber),
                       onPressed: () {
                         if (itemCtl.text.trim().isEmpty) return;
                         s.create(s.mods['lostfound']!, {
@@ -1350,26 +1568,27 @@ class _StudentHomeState extends State<StudentHome> {
                           'location': locCtl.text.trim().isEmpty
                               ? 'Hostel Premises'
                               : locCtl.text.trim(),
-                          'contact': _valOrDash(
-                              s.currentStudent?['room'], s.uid),
+                          'contact':
+                              _valOrDash(s.currentStudent?['room'], s.uid),
                           'postedBy': s.currentStudent?['name'] ?? s.uid,
                           'date': s.todayStr(),
                           'status': 'Open',
                         });
                         Navigator.pop(ctx);
-                        _snack('Posted to Lost & Found board!');
+                        _snack('Posted!');
                       },
                       child: const Text('Post Item'),
                     ),
                   ),
                   const Divider(height: 22),
-                  ...posts.map((p) => ListTile(
+                  ...posts.take(10).map((p) => ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text('[${p['type']}] ${p['item']}',
                             style: const TextStyle(
-                                fontWeight: FontWeight.w700)),
+                                fontWeight: FontWeight.w700, fontSize: 13)),
                         subtitle: Text(
-                            '${p['location']} • Contact: ${p['contact']}'),
+                            '${p['location']} • ${p['contact']}',
+                            style: const TextStyle(fontSize: 11)),
                         trailing: _statusBadge(p['status'] ?? 'Open'),
                       )),
                 ]),
@@ -1379,7 +1598,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- ANONYMOUS SHEET ---
+  // ---------- ANONYMOUS ----------
   void _openAnonymousSheet(Store s) {
     String cat = 'Ragging';
     final locCtl = TextEditingController();
@@ -1391,8 +1610,8 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1402,13 +1621,23 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Anonymous Whistleblower Box',
-                      style: TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w800)),
-                  const Text(
-                    'Your Student ID and name are NEVER stored. Goes directly to Admin.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          gradient: gradientFor(ink),
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.shield_rounded,
+                          color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text('Anonymous Box',
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800)),
+                  ]),
+                  const SizedBox(height: 4),
+                  const Text('Your identity is NEVER stored.',
+                      style: TextStyle(color: muted, fontSize: 12)),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: cat,
@@ -1425,13 +1654,13 @@ class _StudentHomeState extends State<StudentHome> {
                     onChanged: (v) => set(() => cat = v!),
                     decoration: const InputDecoration(
                         labelText: 'Category',
-                        prefixIcon: Icon(Icons.shield_rounded)),
+                        prefixIcon: Icon(Icons.category_rounded)),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                       controller: locCtl,
                       decoration: const InputDecoration(
-                          labelText: 'Floor / Location',
+                          labelText: 'Location',
                           prefixIcon: Icon(Icons.place_rounded))),
                   const SizedBox(height: 10),
                   TextField(
@@ -1443,10 +1672,9 @@ class _StudentHomeState extends State<StudentHome> {
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
+                    height: 50,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E293B),
-                          minimumSize: const Size(0, 48)),
+                      style: FilledButton.styleFrom(backgroundColor: ink),
                       onPressed: () async {
                         if (detailCtl.text.trim().isEmpty) return;
                         final code = await s.submitAnonymousReport(
@@ -1454,14 +1682,13 @@ class _StudentHomeState extends State<StudentHome> {
                             location: locCtl.text,
                             details: detailCtl.text);
                         if (ctx.mounted) Navigator.pop(ctx);
-                        _snack(
-                            'Submitted anonymously! Save Tracking Code: $code');
+                        _snack('Saved! Code: $code');
                       },
-                      child: const Text('Submit Confidential Report'),
+                      child: const Text('Submit Anonymously'),
                     ),
                   ),
                   const Divider(height: 24),
-                  const Text('Track Previous Anonymous Report',
+                  const Text('Track Report',
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   Row(children: [
@@ -1474,14 +1701,12 @@ class _StudentHomeState extends State<StudentHome> {
                     const SizedBox(width: 8),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                          minimumSize: const Size(80, 48)),
+                          minimumSize: const Size(80, 50)),
                       onPressed: () {
                         final found = s.trackAnonymousReport(trackCtl.text);
                         set(() {
                           tracked = found;
-                          trackErr = found == null
-                              ? 'No report found with that code'
-                              : null;
+                          trackErr = found == null ? 'Not found' : null;
                         });
                       },
                       child: const Text('Check'),
@@ -1491,19 +1716,17 @@ class _StudentHomeState extends State<StudentHome> {
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(trackErr!,
-                            style: const TextStyle(color: Colors.red))),
+                            style: const TextStyle(color: coral))),
                   if (tracked != null) ...[
                     const SizedBox(height: 10),
                     Container(
-                      width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
+                          color: const Color(0xFFF8FAFC),
                           borderRadius: BorderRadius.circular(12)),
                       child: Text(
-                        'Status: ${tracked!['status']}\n'
-                        'Admin Reply: ${(tracked!['adminReply'] ?? '').isEmpty ? 'Pending review' : tracked!['adminReply']}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        'Status: ${tracked!['status']}\nReply: ${(tracked!['adminReply'] ?? '').isEmpty ? 'Pending' : tracked!['adminReply']}',
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ),
                   ],
@@ -1514,7 +1737,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- ROOM ASSETS SHEET ---
+  // ---------- ROOM ASSETS ----------
   void _openAssetsSheet(Store s, Rec? stu) {
     final room = stu?['room'] ?? '';
     final assets = s.mods['assets']!.rows
@@ -1524,26 +1747,34 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (_) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Room Assets Handover',
-                  style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              const Text('Asset status update-এর জন্য Warden-কে জানাও।',
-                  style: TextStyle(fontSize: 12, color: Colors.grey)),
+              Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                      gradient: gradientFor(mint),
+                      borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.inventory_2_rounded,
+                      color: Colors.white, size: 20),
+                ),
+                const SizedBox(width: 12),
+                const Text('Room Assets',
+                    style:
+                        TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ]),
               const SizedBox(height: 12),
               if (assets.isEmpty)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('No asset records yet.'),
-                )
+                    padding: EdgeInsets.all(16),
+                    child: Text('No asset records yet.',
+                        style: TextStyle(color: muted)))
               else
                 Flexible(
                   child: ListView.builder(
@@ -1551,33 +1782,32 @@ class _StudentHomeState extends State<StudentHome> {
                     itemCount: assets.length,
                     itemBuilder: (_, i) {
                       final a = assets[i];
-                      return Card(
+                      return Container(
                         margin: const EdgeInsets.only(bottom: 8),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(children: [
-                                  const Icon(Icons.inventory_2_rounded,
-                                      color: Color(0xFF0F766E)),
-                                  const SizedBox(width: 8),
-                                  Text('Room ${a['room'] ?? '-'}',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w800)),
-                                  const Spacer(),
-                                  _statusBadge(a['status'] ?? 'Verified'),
-                                ]),
-                                const SizedBox(height: 8),
-                                _kv('Bed/Mattress', a['bed'] ?? '-'),
-                                _kv('Ceiling Fan', a['fan'] ?? '-'),
-                                _kv('Tube Light', a['light'] ?? '-'),
-                                _kv('Table/Chair', a['table'] ?? '-'),
-                                _kv('Room Keys', a['keys'] ?? '-'),
-                                if ((a['notes'] ?? '').isNotEmpty)
-                                  _kv('Remarks', a['notes']!),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(14)),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(children: [
+                                Text('Room ${a['room'] ?? '-'}',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13)),
+                                const Spacer(),
+                                _statusBadge(a['status'] ?? 'Verified'),
                               ]),
-                        ),
+                              const SizedBox(height: 8),
+                              _kv('Bed', a['bed'] ?? '-'),
+                              _kv('Fan', a['fan'] ?? '-'),
+                              _kv('Light', a['light'] ?? '-'),
+                              _kv('Table', a['table'] ?? '-'),
+                              _kv('Keys', a['keys'] ?? '-'),
+                              if ((a['notes'] ?? '').isNotEmpty)
+                                _kv('Notes', a['notes']!),
+                            ]),
                       );
                     },
                   ),
@@ -1587,19 +1817,16 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- AUTO CLEARANCE SHEET ---
+  // ---------- CLEARANCE ----------
   void _openClearanceSheet(Store s) {
-    final existing = s.mods['clearance']!
-        .rows
-        .where((c) => c['sid'] == s.uid)
-        .toList();
+    final existing =
+        s.mods['clearance']!.rows.where((c) => c['sid'] == s.uid).toList();
     Rec? result = existing.isNotEmpty ? existing.first : null;
     bool running = false;
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -1607,21 +1834,28 @@ class _StudentHomeState extends State<StudentHome> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('No-Dues Auto Clearance',
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w800)),
-                const Text('Payments, assets & complaints auto check করবে।',
-                    style: TextStyle(fontSize: 12, color: Colors.grey)),
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                        gradient: gradientFor(mint),
+                        borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.verified_rounded,
+                        color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  const Text('No-Dues Clearance',
+                      style: TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.w800)),
+                ]),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
+                  height: 50,
                   child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF15803D),
-                        minimumSize: const Size(0, 48)),
+                    style: FilledButton.styleFrom(backgroundColor: mint),
                     icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(
-                        running ? 'Running checks…' : 'Run Clearance Check'),
+                    label: Text(running ? 'Running…' : 'Run Auto Check'),
                     onPressed: running
                         ? null
                         : () async {
@@ -1638,36 +1872,33 @@ class _StudentHomeState extends State<StudentHome> {
                 ),
                 if (result != null) ...[
                   const SizedBox(height: 14),
-                  Card(
-                    color: result!['status'] == 'Verified'
-                        ? const Color(0xFFECFDF5)
-                        : const Color(0xFFFEF2F2),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              result!['status'] == 'Verified'
-                                  ? '✅ Cleared'
-                                  : '❌ Blocked',
-                              style: TextStyle(
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                        color: result!['status'] == 'Verified'
+                            ? const Color(0xFFECFDF5)
+                            : const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(14)),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            result!['status'] == 'Verified'
+                                ? '✅ Cleared'
+                                : '❌ Blocked',
+                            style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
                                 color: result!['status'] == 'Verified'
-                                    ? const Color(0xFF065F46)
-                                    : const Color(0xFF991B1B),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            _kv('Certificate', result!['certNo'] ?? '-'),
-                            _kv('Dues', result!['duesCheck'] ?? '-'),
-                            _kv('Assets', result!['assetsCheck'] ?? '-'),
-                            _kv('Complaints',
-                                result!['complaintsCheck'] ?? '-'),
-                            _kv('Date', result!['date'] ?? '-'),
-                          ]),
-                    ),
+                                    ? mint
+                                    : coral),
+                          ),
+                          const SizedBox(height: 8),
+                          _kv('Certificate', result!['certNo'] ?? '-'),
+                          _kv('Dues', result!['duesCheck'] ?? '-'),
+                          _kv('Assets', result!['assetsCheck'] ?? '-'),
+                          _kv('Complaints', result!['complaintsCheck'] ?? '-'),
+                        ]),
                   ),
                 ],
               ]),
@@ -1676,14 +1907,14 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- NOTIFICATIONS ---
+  // ---------- NOTIFICATIONS ----------
   void _openNotifications(Store s) {
     s.markAllNotifsRead();
     final list = s.myNotifications;
     showModalBottomSheet(
       context: context,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (_) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
@@ -1691,34 +1922,66 @@ class _StudentHomeState extends State<StudentHome> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('Notifications',
-                  style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 10),
+                  style:
+                      TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
               if (list.isEmpty)
                 const Padding(
                     padding: EdgeInsets.all(16),
-                    child: Text('No notifications yet.'))
+                    child: Text('No notifications yet.',
+                        style: TextStyle(color: muted)))
               else
                 Flexible(
-                  child: ListView.builder(
+                  child: ListView.separated(
                     shrinkWrap: true,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemCount: list.length,
                     itemBuilder: (_, idx) {
                       final n = list[idx];
-                      return ListTile(
-                        leading: Icon(
-                          n['urgent'] == 'true'
-                              ? Icons.warning_rounded
-                              : Icons.notifications_rounded,
-                          color: n['urgent'] == 'true'
-                              ? const Color(0xFFDC2626)
-                              : _navy,
-                        ),
-                        title: Text(n['title'] ?? '',
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('${n['body']}\n${n['time']}'),
-                        isThreeLine: true,
+                      final urgent = n['urgent'] == 'true';
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                            color: urgent
+                                ? const Color(0xFFFEF2F2)
+                                : const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(14)),
+                        child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                    gradient: gradientFor(
+                                        urgent ? coral : primary),
+                                    borderRadius: BorderRadius.circular(10)),
+                                child: Icon(
+                                  urgent
+                                      ? Icons.warning_rounded
+                                      : Icons.notifications_rounded,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(n['title'] ?? '',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13)),
+                                      Text(n['body'] ?? '',
+                                          style: const TextStyle(
+                                              color: muted, fontSize: 11)),
+                                      Text(n['time'] ?? '',
+                                          style: const TextStyle(
+                                              color: muted, fontSize: 10)),
+                                    ]),
+                              ),
+                            ]),
                       );
                     },
                   ),
@@ -1728,7 +1991,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- COMPLAINT DIALOG ---
+  // ---------- COMPLAINT ----------
   void _openComplaintDialog(Store s, Rec? stu) {
     String cat = 'Electrical';
     final issueCtl = TextEditingController();
@@ -1738,19 +2001,13 @@ class _StudentHomeState extends State<StudentHome> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Report Maintenance Issue'),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: const Text('Report Issue'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               DropdownButtonFormField<String>(
                 value: cat,
-                items: [
-                  'Electrical',
-                  'Plumbing',
-                  'WiFi',
-                  'Cleaning',
-                  'Other'
-                ]
+                items: ['Electrical', 'Plumbing', 'WiFi', 'Cleaning', 'Other']
                     .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                     .toList(),
                 onChanged: (v) => set(() => cat = v!),
@@ -1763,13 +2020,13 @@ class _StudentHomeState extends State<StudentHome> {
                 controller: issueCtl,
                 maxLines: 3,
                 decoration: const InputDecoration(
-                    labelText: 'Issue Details',
+                    labelText: 'Details',
                     prefixIcon: Icon(Icons.notes_rounded)),
               ),
               if (err != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(err!, style: const TextStyle(color: Colors.red)),
+                  child: Text(err!, style: const TextStyle(color: coral)),
                 ),
             ]),
           ),
@@ -1793,7 +2050,7 @@ class _StudentHomeState extends State<StudentHome> {
                   'status': 'Open',
                 });
                 Navigator.pop(ctx);
-                _snack('Complaint submitted to warden!');
+                _snack('Complaint submitted!');
               },
               child: const Text('Submit'),
             ),
@@ -1803,7 +2060,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- CHANGE PASSWORD SHEET ---
+  // ---------- CHANGE PASSWORD ----------
   void _openChangePasswordSheet(Store s) {
     final oldPw = TextEditingController();
     final newPw = TextEditingController();
@@ -1813,8 +2070,8 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      constraints: _sheetConstraints,
+      constraints: sheetConstraints,
+      shape: sheetShape,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1823,9 +2080,20 @@ class _StudentHomeState extends State<StudentHome> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Change Password',
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w800)),
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                        gradient: brandGradient,
+                        borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.lock_reset_rounded,
+                        color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  const Text('Change Password',
+                      style: TextStyle(
+                          fontSize: 20, fontWeight: FontWeight.w800)),
+                ]),
                 const SizedBox(height: 12),
                 TextField(
                   controller: oldPw,
@@ -1846,7 +2114,7 @@ class _StudentHomeState extends State<StudentHome> {
                   controller: newPw,
                   obscureText: obscure,
                   decoration: const InputDecoration(
-                      labelText: 'New Password (min 6)',
+                      labelText: 'New Password',
                       prefixIcon: Icon(Icons.lock_reset_rounded)),
                 ),
                 const SizedBox(height: 10),
@@ -1860,20 +2128,16 @@ class _StudentHomeState extends State<StudentHome> {
                 if (err != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child:
-                        Text(err!, style: const TextStyle(color: Colors.red)),
+                    child: Text(err!, style: const TextStyle(color: coral)),
                   ),
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
+                  height: 50,
                   child: FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: _navy,
-                        minimumSize: const Size(0, 48)),
                     onPressed: () async {
                       if (newPw.text.length < 6) {
-                        set(() =>
-                            err = 'New password must be at least 6 chars');
+                        set(() => err = 'Min 6 characters');
                         return;
                       }
                       if (newPw.text != confirm.text) {
@@ -1882,17 +2146,17 @@ class _StudentHomeState extends State<StudentHome> {
                       }
                       final verify = await s.login(s.uid, oldPw.text);
                       if (verify != null) {
-                        set(() => err = 'Current password is incorrect');
+                        set(() => err = 'Wrong current password');
                         return;
                       }
                       try {
                         await s.setStudentPassword(s.uid, newPw.text);
                       } catch (_) {
-                        set(() => err = 'Update failed. Check connection.');
+                        set(() => err = 'Failed. Check connection.');
                         return;
                       }
                       if (ctx.mounted) Navigator.pop(ctx);
-                      _snack('Password changed successfully!');
+                      _snack('Password changed!');
                     },
                     child: const Text('Update Password'),
                   ),
@@ -1903,27 +2167,18 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- HELPERS ---
-  Widget _chip(String text, Color bg, Color fg) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration:
-            BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
-        child: Text(text,
-            style: TextStyle(
-                color: fg, fontWeight: FontWeight.w600, fontSize: 12)),
-      );
-
+  // ---------- HELPERS ----------
   Widget _kv(String k, String v) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(children: [
           SizedBox(
-              width: 110,
+              width: 90,
               child: Text(k,
-                  style: const TextStyle(
-                      color: Colors.grey, fontWeight: FontWeight.w600))),
+                  style: const TextStyle(color: muted, fontSize: 11))),
           Expanded(
-              child:
-                  Text(v, style: const TextStyle(fontWeight: FontWeight.w700))),
+              child: Text(v,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 12))),
         ]),
       );
 
@@ -1932,48 +2187,31 @@ class _StudentHomeState extends State<StudentHome> {
 
   Widget _statusBadge(String status) {
     const good = {
-      'Paid',
-      'Present',
-      'Approved',
-      'Verified',
-      'Resolved',
-      'Handed Over',
-      'Returned',
-      'Completed',
-      'Recovered',
-      'Assisted',
-      'Claimed',
-      'Active',
-      'Available',
-      'Action Taken'
+      'Paid', 'Present', 'Approved', 'Verified', 'Resolved',
+      'Handed Over', 'Returned', 'Completed', 'Recovered', 'Assisted',
+      'Claimed', 'Active', 'Available', 'Action Taken'
     };
     const danger = {
-      'Due',
-      'Absent',
-      'Rejected',
-      'Blocked',
-      'Issue Noted',
-      'Full'
+      'Due', 'Absent', 'Rejected', 'Blocked', 'Issue Noted', 'Full'
     };
-    final Color bg;
-    final Color fg;
+    final Color bgC, fgC;
     if (danger.contains(status)) {
-      bg = const Color(0xFFFEE2E2);
-      fg = const Color(0xFFB91C1C);
+      bgC = const Color(0xFFFEF2F2);
+      fgC = const Color(0xFFB91C1C);
     } else if (good.contains(status)) {
-      bg = const Color(0xFFDCFCE7);
-      fg = const Color(0xFF166534);
+      bgC = const Color(0xFFECFDF5);
+      fgC = const Color(0xFF047857);
     } else {
-      bg = const Color(0xFFFEF3C7);
-      fg = const Color(0xFF92400E);
+      bgC = const Color(0xFFFFFBEB);
+      fgC = const Color(0xFFB45309);
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration:
-          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+          BoxDecoration(color: bgC, borderRadius: BorderRadius.circular(20)),
       child: Text(status,
-          style:
-              TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 12)),
+          style: TextStyle(
+              color: fgC, fontWeight: FontWeight.w700, fontSize: 10)),
     );
   }
 
