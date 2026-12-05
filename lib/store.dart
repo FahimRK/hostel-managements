@@ -536,7 +536,11 @@ class Store extends ChangeNotifier {
 
   Future<void> _seedDemoIfEmpty() async {
     try {
-      final stuCheck = await _db.collection('students').where('sid', isEqualTo: '2211221122').limit(1).get();
+      final stuCheck = await _db
+          .collection('students')
+          .where('sid', isEqualTo: '2211221122')
+          .limit(1)
+          .get();
       if (stuCheck.docs.isEmpty) {
         await _db.collection('students').add({
           'sid': '2211221122',
@@ -581,7 +585,8 @@ class Store extends ChangeNotifier {
           'category': 'General',
           'date': todayStr(),
           'by': 'Admin',
-          'body': 'Use the Smart Hub for Digital Gate Pass, SOS Alerts, Parcel Logs, Laundry Slots, Study Room Booking, and Auto No-Dues Clearance.',
+          'body':
+              'Use the Smart Hub for Digital Gate Pass, SOS Alerts, Parcel Logs, Laundry Slots, Study Room Booking, and Auto No-Dues Clearance.',
         });
       }
     } catch (_) {}
@@ -610,7 +615,8 @@ class Store extends ChangeNotifier {
         return null;
       }
 
-      final stuQuery = await _db.collection('students').where('sid', isEqualTo: u).limit(1).get();
+      final stuQuery =
+          await _db.collection('students').where('sid', isEqualTo: u).limit(1).get();
       if (stuQuery.docs.isNotEmpty) {
         role = 'student';
         uid = u;
@@ -618,10 +624,13 @@ class Store extends ChangeNotifier {
         return null;
       }
 
-      final reqQuery = await _db.collection('requests').where('sid', isEqualTo: u).limit(1).get();
+      final reqQuery =
+          await _db.collection('requests').where('sid', isEqualTo: u).limit(1).get();
       if (reqQuery.docs.isNotEmpty) {
         final st = reqQuery.docs.first.data()['status'];
-        return st == 'Rejected' ? 'Your registration was rejected' : 'Waiting for admin approval';
+        return st == 'Rejected'
+            ? 'Your registration was rejected'
+            : 'Waiting for admin approval';
       }
     } catch (_) {
       return _netError;
@@ -649,10 +658,15 @@ class Store extends ChangeNotifier {
     sid = sid.trim();
     phone = phone.trim();
     if (sid.isEmpty || phone.isEmpty) {
-      return (error: 'Enter both Student ID and registered Phone number', otp: null, maskedPhone: null);
+      return (
+        error: 'Enter both Student ID and registered Phone number',
+        otp: null,
+        maskedPhone: null
+      );
     }
     try {
-      final stuQuery = await _db.collection('students').where('sid', isEqualTo: sid).limit(1).get();
+      final stuQuery =
+          await _db.collection('students').where('sid', isEqualTo: sid).limit(1).get();
       if (stuQuery.docs.isEmpty) {
         return (error: 'No active student found with ID $sid', otp: null, maskedPhone: null);
       }
@@ -662,7 +676,8 @@ class Store extends ChangeNotifier {
       }
 
       final code = (100000 + Random.secure().nextInt(900000)).toString();
-      final expiresAt = DateTime.now().add(const Duration(minutes: 2)).millisecondsSinceEpoch;
+      final expiresAt =
+          DateTime.now().add(const Duration(minutes: 2)).millisecondsSinceEpoch;
       await _db.collection('otp_codes').doc(_pid(sid)).set({
         'otp': code,
         'exp': expiresAt,
@@ -675,7 +690,8 @@ class Store extends ChangeNotifier {
     }
   }
 
-  Future<String?> verifyOtpAndResetPassword(String sid, String enteredOtp, String newPass) async {
+  Future<String?> verifyOtpAndResetPassword(
+      String sid, String enteredOtp, String newPass) async {
     sid = sid.trim();
     enteredOtp = enteredOtp.trim();
     newPass = newPass.trim();
@@ -716,7 +732,8 @@ class Store extends ChangeNotifier {
     if (password.trim().length < 6) return 'Password must be at least 6 characters';
 
     try {
-      final existingStu = await _db.collection('students').where('sid', isEqualTo: id).limit(1).get();
+      final existingStu =
+          await _db.collection('students').where('sid', isEqualTo: id).limit(1).get();
       if (existingStu.docs.isNotEmpty) {
         return 'This Student ID is already registered and active.';
       }
@@ -767,6 +784,7 @@ class Store extends ChangeNotifier {
     }
   }
 
+  // FIX #2: addNotif now catches Firestore write errors
   void addNotif({
     required String target,
     required String title,
@@ -781,23 +799,31 @@ class Store extends ChangeNotifier {
       'ts': DateTime.now().millisecondsSinceEpoch.toString(),
       'read': 'false',
       'urgent': urgent ? 'true' : 'false',
+    }).catchError((_) {
+      // Notification is non-critical — swallow silently
     });
   }
 
+  // FIX #2: create catches write errors, then sends follow-up notif
   void create(Mod m, Rec r) {
     final data = Map<String, String>.from(r)..remove('_id');
-    _db.collection(m.id).add(data);
-    if (m.id == 'notices') {
-      addNotif(target: 'all', title: 'Notice: ${data['title'] ?? ''}', body: data['body'] ?? '');
-    } else if (m.id == 'parcels' && (data['sid'] ?? '').isNotEmpty) {
-      addNotif(
-        target: data['sid']!,
-        title: 'Parcel Arrived at Main Gate',
-        body: 'Your ${data['courier'] ?? 'courier'} parcel is waiting at the security desk.',
-      );
-    }
+    _db.collection(m.id).add(data).then((_) {
+      if (m.id == 'notices') {
+        addNotif(target: 'all', title: 'Notice: ${data['title'] ?? ''}', body: data['body'] ?? '');
+      } else if (m.id == 'parcels' && (data['sid'] ?? '').isNotEmpty) {
+        addNotif(
+          target: data['sid']!,
+          title: 'Parcel Arrived at Main Gate',
+          body: 'Your ${data['courier'] ?? 'courier'} parcel is waiting at the security desk.',
+        );
+      }
+    }).catchError((_) {
+      syncError = _netError;
+      notifyListeners();
+    });
   }
 
+  // FIX #2: save catches write errors
   void save(Mod m, Rec r) {
     final id = r['_id'];
     if (id == null || id.isEmpty) {
@@ -805,15 +831,22 @@ class Store extends ChangeNotifier {
       return;
     }
     final data = Map<String, String>.from(r)..remove('_id');
-    _db.collection(m.id).doc(id).set(data);
+    _db.collection(m.id).doc(id).set(data).catchError((_) {
+      syncError = _netError;
+      notifyListeners();
+    });
   }
 
+  // FIX #2: remove catches write errors
   void remove(Mod m, Rec r) {
     final id = r['_id'];
     if (id != null && id.isNotEmpty) {
       m.rows.removeWhere((row) => row['_id'] == id);
       notifyListeners();
-      _db.collection(m.id).doc(id).delete();
+      _db.collection(m.id).doc(id).delete().catchError((_) {
+        syncError = _netError;
+        notifyListeners();
+      });
     } else {
       m.rows.remove(r);
       notifyListeners();
@@ -831,6 +864,7 @@ class Store extends ChangeNotifier {
     remove(mods['students']!, stu);
   }
 
+  // FIX #3: password write is caught; student still created but error surfaced
   String? createStudentDirectly(Rec stu) {
     final sid = (stu['sid'] ?? '').trim();
     if (sid.isEmpty) return 'Student ID is required';
@@ -843,7 +877,11 @@ class Store extends ChangeNotifier {
     if (err != null) return err;
 
     create(mods['students']!, stu);
-    setStudentPassword(sid, sid);
+    // Fire-and-forget with error surfacing (admin can retry via password reset)
+    setStudentPassword(sid, sid).catchError((_) {
+      syncError = 'Password set failed for $sid — ask admin to reset';
+      notifyListeners();
+    });
     return null;
   }
 
@@ -865,7 +903,8 @@ class Store extends ChangeNotifier {
     }
 
     if (oldRoom.isNotEmpty) {
-      final oldMatches = mods['rooms']!.rows.where((r) => r['room'] == oldRoom).toList();
+      final oldMatches =
+          mods['rooms']!.rows.where((r) => r['room'] == oldRoom).toList();
       if (oldMatches.isNotEmpty) {
         final prev = oldMatches.first;
         final occ = (int.tryParse(prev['occupied'] ?? '1') ?? 1) - 1;
@@ -902,7 +941,8 @@ class Store extends ChangeNotifier {
     addNotif(
       target: newStu['sid']!,
       title: 'Hostel Registration Approved',
-      body: 'Welcome! You have been assigned Room ${roomNo.trim().isEmpty ? 'TBD' : roomNo.trim()}.',
+      body:
+          'Welcome! You have been assigned Room ${roomNo.trim().isEmpty ? 'TBD' : roomNo.trim()}.',
     );
     return null;
   }
@@ -1002,7 +1042,8 @@ class Store extends ChangeNotifier {
     addNotif(
       target: 'admin',
       title: 'Confidential Anonymous Report',
-      body: 'Category: $category at ${location.trim().isEmpty ? 'Unspecified' : location.trim()}. Code: $code',
+      body:
+          'Category: $category at ${location.trim().isEmpty ? 'Unspecified' : location.trim()}. Code: $code',
       urgent: true,
     );
     return code;
@@ -1148,8 +1189,12 @@ class Store extends ChangeNotifier {
   }
 
   String? approveRoomSwap(Rec swapRec) {
-    final s1List = mods['students']!.rows.where((s) => s['sid'] == swapRec['sid']).toList();
-    final s2List = mods['students']!.rows.where((s) => s['sid'] == swapRec['partnerSid']).toList();
+    final s1List =
+        mods['students']!.rows.where((s) => s['sid'] == swapRec['sid']).toList();
+    final s2List = mods['students']!
+        .rows
+        .where((s) => s['sid'] == swapRec['partnerSid'])
+        .toList();
     if (s1List.isEmpty || s2List.isEmpty) {
       return 'Both students must be active to complete a mutual swap.';
     }
@@ -1174,7 +1219,8 @@ class Store extends ChangeNotifier {
     final stu = currentStudent;
     final room = stu?['room'] ?? '';
 
-    final hasDue = mods['payments']!.rows.any((p) => p['sid'] == uid && p['status'] != 'Paid');
+    final hasDue =
+        mods['payments']!.rows.any((p) => p['sid'] == uid && p['status'] != 'Paid');
     final hasDamagedAsset = mods['assets']!.rows.any((a) =>
         (a['sid'] == uid || (room.isNotEmpty && a['room'] == room)) &&
         (a['bed'] == 'Damaged' ||
@@ -1182,14 +1228,17 @@ class Store extends ChangeNotifier {
             a['light'] == 'Damaged' ||
             a['table'] == 'Damaged' ||
             a['keys'] == 'Missing'));
-    final hasOpenComplaint = mods['complaints']!.rows.any((c) => c['sid'] == uid && c['status'] != 'Resolved');
+    final hasOpenComplaint =
+        mods['complaints']!.rows.any((c) => c['sid'] == uid && c['status'] != 'Resolved');
 
     final allClear = !hasDue && !hasDamagedAsset && !hasOpenComplaint;
-    final certNo = allClear ? 'SEU-CLR-${10000 + Random().nextInt(90000)}' : 'BLOCKED';
+    final certNo =
+        allClear ? 'SEU-CLR-${10000 + Random().nextInt(90000)}' : 'BLOCKED';
 
     final existing = mods['clearance']!.rows.where((c) => c['sid'] == uid).toList();
     final rec = <String, String>{
-      if (existing.isNotEmpty && existing.first['_id'] != null) '_id': existing.first['_id']!,
+      if (existing.isNotEmpty && existing.first['_id'] != null)
+        '_id': existing.first['_id']!,
       'sid': uid,
       'name': stu?['name'] ?? uid,
       'room': room,
