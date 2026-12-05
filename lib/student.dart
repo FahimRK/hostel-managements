@@ -4,9 +4,98 @@ import 'store.dart';
 const Color _navy = Color(0xFF0F2942);
 const Color _teal = Color(0xFF0D9488);
 
+// ==================== RESPONSIVE HELPERS ====================
+const BoxConstraints _sheetConstraints = BoxConstraints(maxWidth: 620);
+const List<BoxShadow> _softShadow = [
+  BoxShadow(color: Color(0x14000000), blurRadius: 20, offset: Offset(0, 8)),
+];
+
+double _sw(BuildContext c) => MediaQuery.of(c).size.width;
+bool isDesktop(BuildContext c) => _sw(c) >= 1100;
+
+int gridCols(BuildContext c) {
+  final w = _sw(c);
+  if (w < 600) return 2;
+  if (w < 900) return 3;
+  if (w < 1400) return 4;
+  return 5;
+}
+
+class AppBody extends StatelessWidget {
+  final Widget child;
+  final double maxWidth;
+  const AppBody({super.key, required this.child, this.maxWidth = 900});
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: child,
+        ),
+      );
+}
+
+// ==================== DATE/TIME PICKER HELPERS ====================
+Future<void> pickDateInto(
+    BuildContext ctx, TextEditingController ctl) async {
+  final now = DateTime.now();
+  DateTime initial = now;
+  try {
+    if (ctl.text.trim().isNotEmpty) {
+      final parts = ctl.text.trim().split('-');
+      if (parts.length == 3) {
+        initial = DateTime(int.parse(parts[0]), int.parse(parts[1]),
+            int.parse(parts[2]));
+      }
+    }
+  } catch (_) {}
+  final picked = await showDatePicker(
+    context: ctx,
+    initialDate: initial,
+    firstDate: DateTime(now.year - 2),
+    lastDate: DateTime(now.year + 2),
+    builder: (c, child) => Theme(
+      data: Theme.of(c)
+          .copyWith(colorScheme: const ColorScheme.light(primary: _navy)),
+      child: child!,
+    ),
+  );
+  if (picked != null) {
+    ctl.text =
+        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+  }
+}
+
+Future<void> pickTimeInto(
+    BuildContext ctx, TextEditingController ctl) async {
+  TimeOfDay initial = TimeOfDay.now();
+  try {
+    if (ctl.text.trim().isNotEmpty) {
+      final parts = ctl.text.trim().split(':');
+      if (parts.length >= 2) {
+        initial = TimeOfDay(
+            hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+      }
+    }
+  } catch (_) {}
+  final picked = await showTimePicker(
+    context: ctx,
+    initialTime: initial,
+    builder: (c, child) => Theme(
+      data: Theme.of(c)
+          .copyWith(colorScheme: const ColorScheme.light(primary: _navy)),
+      child: child!,
+    ),
+  );
+  if (picked != null) {
+    ctl.text =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+// ==================== STUDENT HOME ====================
 class StudentHome extends StatefulWidget {
   const StudentHome({super.key});
-
   @override
   State<StudentHome> createState() => _StudentHomeState();
 }
@@ -22,6 +111,7 @@ class _StudentHomeState extends State<StudentHome> {
         final s = Store.i;
         final stu = s.currentStudent;
         final unread = s.unreadNotifCount;
+        final desktop = isDesktop(context);
 
         final pages = [
           _buildDashboard(s, stu),
@@ -30,6 +120,17 @@ class _StudentHomeState extends State<StudentHome> {
           _buildComplaints(s, stu),
           _buildProfile(s, stu),
         ];
+
+        const labels = ['Home', 'Smart Hub', 'Records', 'Issues', 'Profile'];
+        const icons = [
+          Icons.home_rounded,
+          Icons.auto_awesome_rounded,
+          Icons.receipt_long_rounded,
+          Icons.build_rounded,
+          Icons.person_rounded,
+        ];
+
+        final content = AppBody(maxWidth: 900, child: pages[_tab]);
 
         return Scaffold(
           backgroundColor: const Color(0xFFF4F6FA),
@@ -54,40 +155,56 @@ class _StudentHomeState extends State<StudentHome> {
                         padding: const EdgeInsets.all(4),
                         decoration: const BoxDecoration(
                             color: Color(0xFFEF4444), shape: BoxShape.circle),
-                        child: Text(
-                          '$unread',
-                          style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white),
-                        ),
+                        child: Text('$unread',
+                            style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white)),
                       ),
                     ),
                 ],
               ),
               IconButton(
-                icon: const Icon(Icons.logout_rounded),
-                tooltip: 'Logout',
-                onPressed: s.logout,
-              ),
+                  icon: const Icon(Icons.logout_rounded),
+                  tooltip: 'Logout',
+                  onPressed: s.logout),
             ],
           ),
-          body: pages[_tab],
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
-            destinations: const [
-              NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
-              NavigationDestination(
-                  icon: Icon(Icons.auto_awesome_rounded), label: 'Smart Hub'),
-              NavigationDestination(
-                  icon: Icon(Icons.receipt_long_rounded), label: 'Records'),
-              NavigationDestination(
-                  icon: Icon(Icons.build_rounded), label: 'Issues'),
-              NavigationDestination(
-                  icon: Icon(Icons.person_rounded), label: 'Profile'),
-            ],
-          ),
+          body: desktop
+              ? Row(children: [
+                  NavigationRail(
+                    selectedIndex: _tab,
+                    onDestinationSelected: (i) => setState(() => _tab = i),
+                    labelType: NavigationRailLabelType.all,
+                    backgroundColor: Colors.white,
+                    indicatorColor: _navy.withAlpha(28),
+                    selectedIconTheme: const IconThemeData(color: _navy),
+                    selectedLabelTextStyle: const TextStyle(
+                        color: _navy, fontWeight: FontWeight.w700),
+                    destinations: List.generate(
+                      labels.length,
+                      (i) => NavigationRailDestination(
+                        icon: Icon(icons[i]),
+                        selectedIcon: Icon(icons[i], color: _navy),
+                        label: Text(labels[i]),
+                      ),
+                    ),
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: content),
+                ])
+              : content,
+          bottomNavigationBar: desktop
+              ? null
+              : NavigationBar(
+                  selectedIndex: _tab,
+                  onDestinationSelected: (i) => setState(() => _tab = i),
+                  destinations: List.generate(
+                    labels.length,
+                    (i) => NavigationDestination(
+                        icon: Icon(icons[i]), label: labels[i]),
+                  ),
+                ),
         );
       },
     );
@@ -111,19 +228,18 @@ class _StudentHomeState extends State<StudentHome> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient:
-                const LinearGradient(colors: [_navy, Color(0xFF1E3A5F)]),
+            gradient: const LinearGradient(
+                colors: [_navy, Color(0xFF1E3A5F)]),
             borderRadius: BorderRadius.circular(20),
+            boxShadow: _softShadow,
           ),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              'Welcome, ${stu?['name'] ?? s.uid}',
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800),
-            ),
+            Text('Welcome, ${stu?['name'] ?? s.uid}',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 6, children: [
               _chip('ID: ${s.uid}', Colors.white24, Colors.white),
@@ -137,7 +253,7 @@ class _StudentHomeState extends State<StudentHome> {
         ),
         const SizedBox(height: 14),
 
-        // Emergency SOS Panic Card
+        // SOS
         InkWell(
           onTap: _openSosSheet,
           borderRadius: BorderRadius.circular(18),
@@ -150,32 +266,29 @@ class _StudentHomeState extends State<StudentHome> {
             ),
             child: const Row(children: [
               CircleAvatar(
-                backgroundColor: Color(0xFFDC2626),
-                child: Icon(Icons.sos_rounded, color: Colors.white),
-              ),
+                  backgroundColor: Color(0xFFDC2626),
+                  child: Icon(Icons.sos_rounded, color: Colors.white)),
               SizedBox(width: 14),
               Expanded(
-                child:
-                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(
-                    'Emergency SOS Panic Button',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF991B1B),
-                        fontSize: 16),
-                  ),
-                  Text(
-                    'Tap to alert Admin, Warden & Guard immediately',
-                    style: TextStyle(color: Color(0xFFB91C1C), fontSize: 12),
-                  ),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Emergency SOS Panic Button',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF991B1B),
+                              fontSize: 16)),
+                      Text(
+                          'Tap to alert Admin, Warden & Guard immediately',
+                          style: TextStyle(
+                              color: Color(0xFFB91C1C), fontSize: 12)),
+                    ]),
               ),
               Icon(Icons.chevron_right_rounded, color: Color(0xFFDC2626)),
             ]),
           ),
         ),
 
-        // Approved Digital Gate Pass Banner
         if (activePass.isNotEmpty) ...[
           const SizedBox(height: 12),
           Container(
@@ -190,20 +303,19 @@ class _StudentHomeState extends State<StudentHome> {
                   color: Color(0xFF059669), size: 32),
               const SizedBox(width: 12),
               Expanded(
-                child:
-                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(
-                    'Approved Gate Pass: ${activePass.first['code']}',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF065F46)),
-                  ),
-                  Text(
-                    'To ${activePass.first['destination']} • Show at Main Gate',
-                    style: const TextStyle(
-                        fontSize: 12, color: Color(0xFF047857)),
-                  ),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          'Approved Gate Pass: ${activePass.first['code']}',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF065F46))),
+                      Text(
+                          'To ${activePass.first['destination']} • Show at Main Gate',
+                          style: const TextStyle(
+                              fontSize: 12, color: Color(0xFF047857))),
+                    ]),
               ),
             ]),
           ),
@@ -233,8 +345,7 @@ class _StudentHomeState extends State<StudentHome> {
                     '${n['category'] ?? 'General'} • ${n['date'] ?? ''} • By ${n['by'] ?? 'Admin'}',
                     style: const TextStyle(fontSize: 12),
                   ),
-                  childrenPadding:
-                      const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   children: [
                     Align(
                         alignment: Alignment.centerLeft,
@@ -246,7 +357,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- TAB 2: SMART HUB ---
+  // --- TAB 2: SMART HUB (adaptive grid) ---
   Widget _buildSmartHub(Store s, Rec? stu) {
     final items = [
       ('Emergency SOS', 'Urgent alert to staff', Icons.sos_rounded,
@@ -272,9 +383,8 @@ class _StudentHomeState extends State<StudentHome> {
           () => _openLostFoundSheet(s)),
       ('Anonymous Box', 'Private ragging report', Icons.shield_rounded,
           const Color(0xFF1E293B), () => _openAnonymousSheet(s)),
-      ('Room Assets', 'Handover checklist',
-          Icons.inventory_2_rounded, const Color(0xFF0F766E),
-          () => _openAssetsSheet(s, stu)),
+      ('Room Assets', 'Handover checklist', Icons.inventory_2_rounded,
+          const Color(0xFF0F766E), () => _openAssetsSheet(s, stu)),
       ('No-Dues Clearance', 'Auto clearance cert',
           Icons.verified_rounded, const Color(0xFF15803D),
           () => _openClearanceSheet(s)),
@@ -282,8 +392,8 @@ class _StudentHomeState extends State<StudentHome> {
 
     return GridView.builder(
       padding: const EdgeInsets.all(16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: gridCols(context),
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
         childAspectRatio: 1.25,
@@ -300,6 +410,7 @@ class _StudentHomeState extends State<StudentHome> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: item.$4.withAlpha(60)),
+              boxShadow: _softShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,12 +424,11 @@ class _StudentHomeState extends State<StudentHome> {
                 Text(item.$1,
                     style: const TextStyle(
                         fontWeight: FontWeight.w800, fontSize: 14)),
-                Text(
-                  item.$2,
-                  style: const TextStyle(color: Colors.grey, fontSize: 11),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                Text(item.$2,
+                    style:
+                        const TextStyle(color: Colors.grey, fontSize: 11),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -506,6 +616,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -528,7 +639,7 @@ class _StudentHomeState extends State<StudentHome> {
                   onChanged: (v) => set(() => type = v!),
                   decoration: const InputDecoration(
                       labelText: 'Emergency Type',
-                      border: OutlineInputBorder()),
+                      prefixIcon: Icon(Icons.warning_rounded)),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -536,7 +647,7 @@ class _StudentHomeState extends State<StudentHome> {
                   maxLines: 2,
                   decoration: const InputDecoration(
                       labelText: 'Quick Note (optional)',
-                      border: OutlineInputBorder()),
+                      prefixIcon: Icon(Icons.notes_rounded)),
                 ),
                 const SizedBox(height: 16),
                 SizedBox(
@@ -574,6 +685,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -583,8 +695,7 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                      'Night-Out / Home-Leave Digital Gate Pass',
+                  const Text('Night-Out / Home-Leave Gate Pass',
                       style: TextStyle(
                           fontSize: 18, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
@@ -592,27 +703,46 @@ class _StudentHomeState extends State<StudentHome> {
                       controller: dest,
                       decoration: const InputDecoration(
                           labelText: 'Destination',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.place_rounded))),
                   const SizedBox(height: 10),
                   TextField(
                       controller: reason,
                       decoration: const InputDecoration(
-                          labelText: 'Reason', border: OutlineInputBorder())),
+                          labelText: 'Reason',
+                          prefixIcon: Icon(Icons.edit_note_rounded))),
                   const SizedBox(height: 10),
                   Row(children: [
                     Expanded(
-                        child: TextField(
-                            controller: outDate,
-                            decoration: const InputDecoration(
-                                labelText: 'Out Date',
-                                border: OutlineInputBorder()))),
+                      child: TextField(
+                        controller: outDate,
+                        decoration: InputDecoration(
+                          labelText: 'Out Date',
+                          prefixIcon:
+                              const Icon(Icons.calendar_month_rounded),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.today_rounded),
+                            tooltip: 'Pick date',
+                            onPressed: () => pickDateInto(ctx, outDate),
+                          ),
+                        ),
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
-                        child: TextField(
-                            controller: retDate,
-                            decoration: const InputDecoration(
-                                labelText: 'Return Date',
-                                border: OutlineInputBorder()))),
+                      child: TextField(
+                        controller: retDate,
+                        decoration: InputDecoration(
+                          labelText: 'Return Date',
+                          prefixIcon:
+                              const Icon(Icons.calendar_month_rounded),
+                          suffixIcon: IconButton(
+                            icon: const Icon(Icons.today_rounded),
+                            tooltip: 'Pick date',
+                            onPressed: () => pickDateInto(ctx, retDate),
+                          ),
+                        ),
+                      ),
+                    ),
                   ]),
                   if (err != null)
                     Padding(
@@ -623,7 +753,9 @@ class _StudentHomeState extends State<StudentHome> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: _navy),
+                      style: FilledButton.styleFrom(
+                          backgroundColor: _navy,
+                          minimumSize: const Size(0, 48)),
                       onPressed: () async {
                         final e = await s.requestGatePass(
                           destination: dest.text,
@@ -670,6 +802,7 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (_) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
@@ -690,8 +823,8 @@ class _StudentHomeState extends State<StudentHome> {
                       leading: const Icon(Icons.local_shipping_rounded,
                           color: Color(0xFF9333EA)),
                       title: Text(p['courier'] ?? 'Courier',
-                          style:
-                              const TextStyle(fontWeight: FontWeight.w700)),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700)),
                       subtitle: Text(
                           'Arrived: ${p['arrivedAt']} • ${p['tracking'] ?? ''}'),
                       trailing: _statusBadge(p['status'] ?? 'At Gate'),
@@ -714,6 +847,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -731,7 +865,7 @@ class _StudentHomeState extends State<StudentHome> {
                       controller: symptom,
                       decoration: const InputDecoration(
                           labelText: 'Symptoms (e.g. Fever)',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.sick_rounded))),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     value: need,
@@ -747,14 +881,14 @@ class _StudentHomeState extends State<StudentHome> {
                     onChanged: (v) => set(() => need = v!),
                     decoration: const InputDecoration(
                         labelText: 'Assistance Needed',
-                        border: OutlineInputBorder()),
+                        prefixIcon: Icon(Icons.medical_services_rounded)),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                       controller: note,
                       decoration: const InputDecoration(
                           labelText: 'Medicine / Extra Note',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.notes_rounded))),
                   if (err != null)
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
@@ -765,14 +899,17 @@ class _StudentHomeState extends State<StudentHome> {
                     width: double.infinity,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFE11D48)),
+                          backgroundColor: const Color(0xFFE11D48),
+                          minimumSize: const Size(0, 48)),
                       onPressed: () async {
                         if (symptom.text.trim().isEmpty) {
                           set(() => err = 'Please enter your symptoms');
                           return;
                         }
                         await s.submitSickRequest(
-                            symptom: symptom.text, need: need, note: note.text);
+                            symptom: symptom.text,
+                            need: need,
+                            note: note.text);
                         if (ctx.mounted) Navigator.pop(ctx);
                         _snack('Sick assistance request sent to Warden!');
                       },
@@ -808,6 +945,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -817,7 +955,7 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Laundry & Facility Slot Booking',
+                  const Text('Laundry & Facility Booking',
                       style: TextStyle(
                           fontSize: 18, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
@@ -835,14 +973,22 @@ class _StudentHomeState extends State<StudentHome> {
                     onChanged: (v) => set(() => facility = v!),
                     decoration: const InputDecoration(
                         labelText: 'Facility',
-                        border: OutlineInputBorder()),
+                        prefixIcon:
+                            Icon(Icons.local_laundry_service_rounded)),
                   ),
                   const SizedBox(height: 10),
                   TextField(
-                      controller: dateCtl,
-                      decoration: const InputDecoration(
-                          labelText: 'Date (YYYY-MM-DD)',
-                          border: OutlineInputBorder())),
+                    controller: dateCtl,
+                    decoration: InputDecoration(
+                      labelText: 'Date',
+                      prefixIcon: const Icon(Icons.calendar_month_rounded),
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.today_rounded),
+                        tooltip: 'Pick date',
+                        onPressed: () => pickDateInto(ctx, dateCtl),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     value: slot,
@@ -860,7 +1006,7 @@ class _StudentHomeState extends State<StudentHome> {
                     onChanged: (v) => set(() => slot = v!),
                     decoration: const InputDecoration(
                         labelText: 'Time Slot',
-                        border: OutlineInputBorder()),
+                        prefixIcon: Icon(Icons.access_time_rounded)),
                   ),
                   if (err != null)
                     Padding(
@@ -872,7 +1018,8 @@ class _StudentHomeState extends State<StudentHome> {
                     width: double.infinity,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF0891B2)),
+                          backgroundColor: const Color(0xFF0891B2),
+                          minimumSize: const Size(0, 48)),
                       onPressed: () async {
                         final e = await s.bookLaundrySlot(
                             facility: facility,
@@ -910,12 +1057,14 @@ class _StudentHomeState extends State<StudentHome> {
     String seat = 'Seat A1';
     String slot = '19:00-22:00';
     final note = TextEditingController();
+    final dateCtl = TextEditingController(text: s.todayStr());
     String? err;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -937,7 +1086,8 @@ class _StudentHomeState extends State<StudentHome> {
                         .toList(),
                     onChanged: (v) => set(() => type = v!),
                     decoration: const InputDecoration(
-                        labelText: 'Mode', border: OutlineInputBorder()),
+                        labelText: 'Mode',
+                        prefixIcon: Icon(Icons.menu_book_rounded)),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
@@ -957,7 +1107,20 @@ class _StudentHomeState extends State<StudentHome> {
                     onChanged: (v) => set(() => seat = v!),
                     decoration: const InputDecoration(
                         labelText: 'Seat / Area',
-                        border: OutlineInputBorder()),
+                        prefixIcon: Icon(Icons.event_seat_rounded)),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: dateCtl,
+                    decoration: InputDecoration(
+                      labelText: 'Date',
+                      prefixIcon: const Icon(Icons.calendar_month_rounded),
+                      suffixIcon: IconButton(
+                        icon: const Icon(Icons.today_rounded),
+                        tooltip: 'Pick date',
+                        onPressed: () => pickDateInto(ctx, dateCtl),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
@@ -974,14 +1137,14 @@ class _StudentHomeState extends State<StudentHome> {
                     onChanged: (v) => set(() => slot = v!),
                     decoration: const InputDecoration(
                         labelText: 'Time Slot',
-                        border: OutlineInputBorder()),
+                        prefixIcon: Icon(Icons.access_time_rounded)),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                       controller: note,
                       decoration: const InputDecoration(
                           labelText: 'Notes / Noise Details',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.notes_rounded))),
                   if (err != null)
                     Padding(
                         padding: const EdgeInsets.only(top: 8),
@@ -992,12 +1155,13 @@ class _StudentHomeState extends State<StudentHome> {
                     width: double.infinity,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF3730A3)),
+                          backgroundColor: const Color(0xFF3730A3),
+                          minimumSize: const Size(0, 48)),
                       onPressed: () async {
                         final e = await s.bookStudyRoom(
                             type: type,
                             seat: seat,
-                            date: s.todayStr(),
+                            date: dateCtl.text.trim(),
                             slot: slot,
                             note: note.text);
                         if (e != null) {
@@ -1032,6 +1196,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1041,8 +1206,7 @@ class _StudentHomeState extends State<StudentHome> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                      'Roommate Compatibility & Swap Market',
+                  const Text('Roommate Compatibility & Swap Market',
                       style: TextStyle(
                           fontSize: 18, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
@@ -1051,7 +1215,7 @@ class _StudentHomeState extends State<StudentHome> {
                       decoration: const InputDecoration(
                           labelText:
                               'Desired Room / Floor (e.g. 2nd Floor AC)',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.home_work_rounded))),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     value: pref,
@@ -1062,7 +1226,7 @@ class _StudentHomeState extends State<StudentHome> {
                     onChanged: (v) => set(() => pref = v!),
                     decoration: const InputDecoration(
                         labelText: 'Roommate Lifestyle Preference',
-                        border: OutlineInputBorder()),
+                        prefixIcon: Icon(Icons.tune_rounded)),
                   ),
                   if (err != null)
                     Padding(
@@ -1074,7 +1238,8 @@ class _StudentHomeState extends State<StudentHome> {
                     width: double.infinity,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF6D28D9)),
+                          backgroundColor: const Color(0xFF6D28D9),
+                          minimumSize: const Size(0, 48)),
                       onPressed: () async {
                         if (desired.text.trim().isEmpty) {
                           set(() =>
@@ -1133,6 +1298,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1154,26 +1320,28 @@ class _StudentHomeState extends State<StudentHome> {
                         .toList(),
                     onChanged: (v) => set(() => type = v!),
                     decoration: const InputDecoration(
-                        labelText: 'Type', border: OutlineInputBorder()),
+                        labelText: 'Type',
+                        prefixIcon: Icon(Icons.help_outline_rounded)),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                       controller: itemCtl,
                       decoration: const InputDecoration(
                           labelText: 'Item Name',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.inventory_rounded))),
                   const SizedBox(height: 10),
                   TextField(
                       controller: locCtl,
                       decoration: const InputDecoration(
                           labelText: 'Where Lost/Found',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.place_rounded))),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFCA8A04)),
+                          backgroundColor: const Color(0xFFCA8A04),
+                          minimumSize: const Size(0, 48)),
                       onPressed: () {
                         if (itemCtl.text.trim().isEmpty) return;
                         s.create(s.mods['lostfound']!, {
@@ -1211,7 +1379,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- ANONYMOUS SHEET (এখানে truncation ছিলো — এখন সম্পূর্ণ) ---
+  // --- ANONYMOUS SHEET ---
   void _openAnonymousSheet(Store s) {
     String cat = 'Ragging';
     final locCtl = TextEditingController();
@@ -1224,6 +1392,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1256,27 +1425,28 @@ class _StudentHomeState extends State<StudentHome> {
                     onChanged: (v) => set(() => cat = v!),
                     decoration: const InputDecoration(
                         labelText: 'Category',
-                        border: OutlineInputBorder()),
+                        prefixIcon: Icon(Icons.shield_rounded)),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                       controller: locCtl,
                       decoration: const InputDecoration(
                           labelText: 'Floor / Location',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.place_rounded))),
                   const SizedBox(height: 10),
                   TextField(
                       controller: detailCtl,
                       maxLines: 3,
                       decoration: const InputDecoration(
                           labelText: 'Report Details',
-                          border: OutlineInputBorder())),
+                          prefixIcon: Icon(Icons.notes_rounded))),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E293B)),
+                          backgroundColor: const Color(0xFF1E293B),
+                          minimumSize: const Size(0, 48)),
                       onPressed: () async {
                         if (detailCtl.text.trim().isEmpty) return;
                         final code = await s.submitAnonymousReport(
@@ -1300,9 +1470,11 @@ class _StudentHomeState extends State<StudentHome> {
                             controller: trackCtl,
                             decoration: const InputDecoration(
                                 hintText: 'ANON-XXXXXX',
-                                border: OutlineInputBorder()))),
+                                prefixIcon: Icon(Icons.pin_rounded)))),
                     const SizedBox(width: 8),
                     FilledButton(
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size(80, 48)),
                       onPressed: () {
                         final found = s.trackAnonymousReport(trackCtl.text);
                         set(() {
@@ -1353,6 +1525,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (_) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
@@ -1363,8 +1536,7 @@ class _StudentHomeState extends State<StudentHome> {
                   style: TextStyle(
                       fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
-              const Text(
-                  'Asset status update-এর জন্য Warden-কে জানাও।',
+              const Text('Asset status update-এর জন্য Warden-কে জানাও।',
                   style: TextStyle(fontSize: 12, color: Colors.grey)),
               const SizedBox(height: 12),
               if (assets.isEmpty)
@@ -1427,6 +1599,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -1437,19 +1610,18 @@ class _StudentHomeState extends State<StudentHome> {
                 const Text('No-Dues Auto Clearance',
                     style: TextStyle(
                         fontSize: 18, fontWeight: FontWeight.w800)),
-                const Text(
-                    'Payments, assets & complaints auto check করবে।',
+                const Text('Payments, assets & complaints auto check করবে।',
                     style: TextStyle(fontSize: 12, color: Colors.grey)),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF15803D)),
+                        backgroundColor: const Color(0xFF15803D),
+                        minimumSize: const Size(0, 48)),
                     icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(running
-                        ? 'Running checks…'
-                        : 'Run Clearance Check'),
+                    label: Text(
+                        running ? 'Running checks…' : 'Run Clearance Check'),
                     onPressed: running
                         ? null
                         : () async {
@@ -1511,6 +1683,7 @@ class _StudentHomeState extends State<StudentHome> {
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (_) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
@@ -1564,6 +1737,8 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Text('Report Maintenance Issue'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1579,7 +1754,9 @@ class _StudentHomeState extends State<StudentHome> {
                     .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                     .toList(),
                 onChanged: (v) => set(() => cat = v!),
-                decoration: const InputDecoration(labelText: 'Category'),
+                decoration: const InputDecoration(
+                    labelText: 'Category',
+                    prefixIcon: Icon(Icons.category_rounded)),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -1587,7 +1764,7 @@ class _StudentHomeState extends State<StudentHome> {
                 maxLines: 3,
                 decoration: const InputDecoration(
                     labelText: 'Issue Details',
-                    border: OutlineInputBorder()),
+                    prefixIcon: Icon(Icons.notes_rounded)),
               ),
               if (err != null)
                 Padding(
@@ -1637,6 +1814,7 @@ class _StudentHomeState extends State<StudentHome> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      constraints: _sheetConstraints,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1654,7 +1832,7 @@ class _StudentHomeState extends State<StudentHome> {
                   obscureText: obscure,
                   decoration: InputDecoration(
                     labelText: 'Current Password',
-                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.lock_rounded),
                     suffixIcon: IconButton(
                       icon: Icon(obscure
                           ? Icons.visibility_rounded
@@ -1669,7 +1847,7 @@ class _StudentHomeState extends State<StudentHome> {
                   obscureText: obscure,
                   decoration: const InputDecoration(
                       labelText: 'New Password (min 6)',
-                      border: OutlineInputBorder()),
+                      prefixIcon: Icon(Icons.lock_reset_rounded)),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -1677,7 +1855,7 @@ class _StudentHomeState extends State<StudentHome> {
                   obscureText: obscure,
                   decoration: const InputDecoration(
                       labelText: 'Confirm New Password',
-                      border: OutlineInputBorder()),
+                      prefixIcon: Icon(Icons.lock_outline_rounded)),
                 ),
                 if (err != null)
                   Padding(
@@ -1694,8 +1872,8 @@ class _StudentHomeState extends State<StudentHome> {
                         minimumSize: const Size(0, 48)),
                     onPressed: () async {
                       if (newPw.text.length < 6) {
-                        set(() => err =
-                            'New password must be at least 6 chars');
+                        set(() =>
+                            err = 'New password must be at least 6 chars');
                         return;
                       }
                       if (newPw.text != confirm.text) {
@@ -1710,8 +1888,7 @@ class _StudentHomeState extends State<StudentHome> {
                       try {
                         await s.setStudentPassword(s.uid, newPw.text);
                       } catch (_) {
-                        set(() => err =
-                            'Update failed. Check connection.');
+                        set(() => err = 'Update failed. Check connection.');
                         return;
                       }
                       if (ctx.mounted) Navigator.pop(ctx);
@@ -1726,7 +1903,7 @@ class _StudentHomeState extends State<StudentHome> {
     );
   }
 
-  // --- HELPERS (previously missing) ---
+  // --- HELPERS ---
   Widget _chip(String text, Color bg, Color fg) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration:
@@ -1795,8 +1972,8 @@ class _StudentHomeState extends State<StudentHome> {
       decoration:
           BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
       child: Text(status,
-          style: TextStyle(
-              color: fg, fontWeight: FontWeight.w700, fontSize: 12)),
+          style:
+              TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 12)),
     );
   }
 
