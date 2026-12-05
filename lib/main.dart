@@ -248,9 +248,11 @@ class _LoginPageState extends State<LoginPage> {
                               });
                             } else {
                               Navigator.pop(sheet);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Password reset successful! You can log in now.')),
-                              );
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Password reset successful! You can log in now.')),
+                                );
+                              }
                             }
                           }
                         },
@@ -340,12 +342,26 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Expanded(child: TextField(controller: ctls['age'], decoration: _dec('Age', Icons.cake_rounded))),
+                Expanded(
+                  child: TextField(
+                    controller: ctls['age'],
+                    keyboardType: TextInputType.number,
+                    decoration: _dec('Age', Icons.cake_rounded),
+                  ),
+                ),
               ]),
               const SizedBox(height: 10),
-              TextField(controller: ctls['phone'], decoration: _dec('Phone Number (Used for OTP)', Icons.phone_rounded)),
+              TextField(
+                controller: ctls['phone'],
+                keyboardType: TextInputType.phone,
+                decoration: _dec('Phone Number (Used for OTP)', Icons.phone_rounded),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: ctls['guardian'], decoration: _dec('Guardian Phone', Icons.contact_phone_rounded)),
+              TextField(
+                controller: ctls['guardian'],
+                keyboardType: TextInputType.phone,
+                decoration: _dec('Guardian Phone', Icons.contact_phone_rounded),
+              ),
               const SizedBox(height: 10),
               TextField(controller: ctls['address'], decoration: _dec('Home Address', Icons.home_rounded)),
               const SizedBox(height: 10),
@@ -384,9 +400,11 @@ class _LoginPageState extends State<LoginPage> {
                             });
                           } else {
                             Navigator.pop(sheet);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Registration submitted! Wait for Admin approval.')),
-                            );
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Registration submitted! Wait for Admin approval.')),
+                              );
+                            }
                           }
                         },
                   child: const Text('Submit Registration'),
@@ -972,7 +990,6 @@ class _ModulePageState extends State<ModulePage> {
     );
   }
 
-  // Zero-Knowledge Admin Student Details + Safe Student Removal
   void _showStudentDetails(BuildContext c, Rec stu) {
     final role = Store.i.role;
     final isAdmin = role == 'admin';
@@ -1077,8 +1094,7 @@ class _ModulePageState extends State<ModulePage> {
                             builder: (d) => AlertDialog(
                               title: const Text('Remove Student?'),
                               content: Text(
-                                'Are you sure you want to remove ${stu['name']} (${stu['sid']})? '
-                                'This will free Room ${stu['room']?.isNotEmpty == true ? stu['room'] : 'N/A'} and delete their login access.',
+                                'Remove ${stu['name']} (${stu['sid']}) and free Room ${stu['room']?.isNotEmpty == true ? stu['room'] : 'N/A'}?',
                               ),
                               actions: [
                                 TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
@@ -1095,7 +1111,7 @@ class _ModulePageState extends State<ModulePage> {
                             if (sheet.mounted) Navigator.pop(sheet);
                             if (c.mounted) {
                               ScaffoldMessenger.of(c).showSnackBar(
-                                SnackBar(content: Text('${stu['name']} removed from hostel.')),
+                                SnackBar(content: Text('${stu['name']} removed.')),
                               );
                             }
                           }
@@ -1124,11 +1140,13 @@ class _ModulePageState extends State<ModulePage> {
                         }
                         if (sheet.mounted) {
                           Navigator.pop(sheet);
-                          ScaffoldMessenger.of(c).showSnackBar(
-                            SnackBar(
-                              content: Text(newPw.isNotEmpty ? 'Student info & new password saved securely' : 'Student details updated'),
-                            ),
-                          );
+                          if (c.mounted) {
+                            ScaffoldMessenger.of(c).showSnackBar(
+                              SnackBar(
+                                content: Text(newPw.isNotEmpty ? 'Student info & new password saved securely' : 'Student details updated'),
+                              ),
+                            );
+                          }
                         }
                       },
                       child: const Text('Save Changes'),
@@ -1273,3 +1291,6 @@ class _ModulePageState extends State<ModulePage> {
         ]),
       );
 }
+```[cite: 1, 3, 4]
+
+এরপর **`lib/store.dart`** বা **`lib/student.dart`** কোনটির সম্পূর্ণ কোড লাগবে বলুন—তাও পরপর দিয়ে দিচ্ছি[cite: 2, 3]।
