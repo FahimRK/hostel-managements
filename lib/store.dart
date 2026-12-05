@@ -5,20 +5,152 @@ import 'package:flutter/material.dart';
 
 typedef Rec = Map<String, String>;
 
+// ============================================================
+// SHARED UI CONSTANTS & HELPERS (used by main.dart + student.dart)
+// ============================================================
+const Color ink = Color(0xFF0F172A);
+const Color primary = Color(0xFF6366F1);
+const Color primaryDark = Color(0xFF4F46E5);
+const Color violet = Color(0xFF8B5CF6);
+const Color mint = Color(0xFF10B981);
+const Color coral = Color(0xFFF43F5E);
+const Color amber = Color(0xFFF59E0B);
+const Color sky = Color(0xFF0EA5E9);
+const Color muted = Color(0xFF64748B);
+const Color bg = Color(0xFFF8FAFC);
+const Color navy = primaryDark;
+const Color teal = mint;
+
+const LinearGradient brandGradient = LinearGradient(
+  colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)],
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+);
+const LinearGradient darkBrandGradient = LinearGradient(
+  colors: [Color(0xFF1E1B4B), Color(0xFF4F46E5), Color(0xFF8B5CF6)],
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+);
+const LinearGradient sosGradient = LinearGradient(
+  colors: [Color(0xFFF43F5E), Color(0xFFE11D48)],
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+);
+const LinearGradient successGradient = LinearGradient(
+  colors: [Color(0xFF10B981), Color(0xFF059669)],
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+);
+LinearGradient gradientFor(Color c) => LinearGradient(
+      colors: [c, Color.lerp(c, Colors.black, 0.22)!],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
+
+const List<BoxShadow> softShadow = [
+  BoxShadow(color: Color(0x0F0F172A), blurRadius: 24, offset: Offset(0, 8)),
+];
+const List<BoxShadow> strongShadow = [
+  BoxShadow(color: Color(0x266366F1), blurRadius: 32, offset: Offset(0, 12)),
+];
+
+const BoxConstraints sheetConstraints = BoxConstraints(maxWidth: 620);
+const RoundedRectangleBorder sheetShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+);
+
+double sw(BuildContext c) => MediaQuery.of(c).size.width;
+bool isDesktop(BuildContext c) => sw(c) >= 1100;
+int gridCols(BuildContext c) {
+  final w = sw(c);
+  if (w < 600) return 2;
+  if (w < 900) return 3;
+  if (w < 1400) return 4;
+  return 5;
+}
+
+class AppBody extends StatelessWidget {
+  final Widget child;
+  final double maxWidth;
+  const AppBody({super.key, required this.child, this.maxWidth = 1100});
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: child,
+        ),
+      );
+}
+
+bool isDateField(String k) => ['date', 'outDate', 'returnDate'].contains(k);
+bool isTimeField(String k) =>
+    ['time', 'arrivedAt', 'inTime', 'outTime'].contains(k);
+
+Future<void> pickDateInto(BuildContext ctx, TextEditingController ctl) async {
+  final now = DateTime.now();
+  DateTime initial = now;
+  try {
+    if (ctl.text.trim().isNotEmpty) {
+      final p = ctl.text.trim().split('-');
+      if (p.length == 3) {
+        initial = DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
+      }
+    }
+  } catch (_) {}
+  final picked = await showDatePicker(
+    context: ctx,
+    initialDate: initial,
+    firstDate: DateTime(now.year - 2),
+    lastDate: DateTime(now.year + 2),
+    builder: (c, child) => Theme(
+      data: Theme.of(c)
+          .copyWith(colorScheme: const ColorScheme.light(primary: primary)),
+      child: child!,
+    ),
+  );
+  if (picked != null) {
+    ctl.text =
+        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+  }
+}
+
+Future<void> pickTimeInto(BuildContext ctx, TextEditingController ctl) async {
+  TimeOfDay initial = TimeOfDay.now();
+  try {
+    if (ctl.text.trim().isNotEmpty) {
+      final p = ctl.text.trim().split(':');
+      if (p.length >= 2) {
+        initial = TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1]));
+      }
+    }
+  } catch (_) {}
+  final picked = await showTimePicker(
+    context: ctx,
+    initialTime: initial,
+    builder: (c, child) => Theme(
+      data: Theme.of(c)
+          .copyWith(colorScheme: const ColorScheme.light(primary: primary)),
+      child: child!,
+    ),
+  );
+  if (picked != null) {
+    ctl.text =
+        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+// ============================================================
+// DATA MODELS
+// ============================================================
 class FieldDef {
   final String key;
   final String label;
   final List<String>? options;
   final bool required;
   final bool multiline;
-
-  const FieldDef(
-    this.key,
-    this.label, {
-    this.options,
-    this.required = true,
-    this.multiline = false,
-  });
+  const FieldDef(this.key, this.label,
+      {this.options, this.required = true, this.multiline = false});
 }
 
 class Mod {
@@ -32,7 +164,6 @@ class Mod {
   final List<String> canDelete;
   final List<FieldDef> fields;
   final List<Rec> rows = [];
-
   Mod({
     required this.id,
     required this.title,
@@ -46,18 +177,19 @@ class Mod {
   });
 }
 
+// ============================================================
+// STORE
+// ============================================================
 class Store extends ChangeNotifier {
   Store._() {
     _initMods();
   }
-
   static final Store i = Store._();
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final List<StreamSubscription> _subs = [];
+  static const String _netError =
+      'Connection error. Please check internet and try again.';
 
-  static const String _netError = 'Connection error. Please check internet and try again.';
-
-  // Staff demo credentials
   final Map<String, String> users = {
     'admin': 'admin123',
     'warden': 'warden123',
@@ -68,18 +200,41 @@ class Store extends ChangeNotifier {
   String uid = '';
   bool ready = false;
   String? syncError;
-
   final Map<String, Mod> mods = {};
   final List<Rec> notifications = [];
+  List<String> _availableIdCache = [];
+
+  List<String> get availableIds {
+    return _availableIdCache.where((id) {
+      final registered = mods['students']!.rows.any((r) => r['sid'] == id);
+      final pending = mods['requests']!
+          .rows
+          .any((r) => r['sid'] == id && r['status'] != 'Rejected');
+      return !registered && !pending;
+    }).toList()
+      ..sort();
+  }
+
+  List<Rec> getOccupantsOfRoom(String room) =>
+      mods['students']!.rows.where((s) => s['room'] == room).toList();
+
+  Map<String, List<Rec>> getRoomsWithOccupants() {
+    final map = <String, List<Rec>>{};
+    for (final room in mods['rooms']!.rows) {
+      final num = room['room'] ?? '';
+      if (num.isEmpty) continue;
+      map[num] = getOccupantsOfRoom(num);
+    }
+    return map;
+  }
 
   void _initMods() {
     final list = <Mod>[
-      // --- 8 Core Modules ---
       Mod(
         id: 'students',
         title: 'Students',
         icon: Icons.school_rounded,
-        color: const Color(0xFF0F2942),
+        color: primaryDark,
         roles: ['admin', 'warden', 'guard'],
         canAdd: ['admin'],
         canEdit: ['admin', 'warden'],
@@ -95,7 +250,8 @@ class Store extends ChangeNotifier {
           FieldDef('room', 'Room No', required: false),
           FieldDef('address', 'Home Address', multiline: true),
           FieldDef('guardian', 'Guardian Phone'),
-          FieldDef('status', 'Status', options: ['Active', 'On Leave', 'Cleared']),
+          FieldDef('status', 'Status',
+              options: ['Active', 'On Leave', 'Cleared']),
         ],
       ),
       Mod(
@@ -117,14 +273,15 @@ class Store extends ChangeNotifier {
           FieldDef('phone', 'Phone Number'),
           FieldDef('address', 'Home Address', multiline: true),
           FieldDef('guardian', 'Guardian Phone'),
-          FieldDef('status', 'Status', options: ['Pending', 'Approved', 'Rejected']),
+          FieldDef('status', 'Status',
+              options: ['Pending', 'Approved', 'Rejected']),
         ],
       ),
       Mod(
         id: 'rooms',
         title: 'Rooms',
         icon: Icons.meeting_room_rounded,
-        color: const Color(0xFF0D9488),
+        color: mint,
         roles: ['admin', 'warden'],
         canAdd: ['admin'],
         canEdit: ['admin', 'warden'],
@@ -135,14 +292,15 @@ class Store extends ChangeNotifier {
           FieldDef('capacity', 'Capacity'),
           FieldDef('occupied', 'Occupied'),
           FieldDef('type', 'Room Type', options: ['Standard', 'AC', 'Single']),
-          FieldDef('status', 'Status', options: ['Available', 'Full', 'Maintenance']),
+          FieldDef('status', 'Status',
+              options: ['Available', 'Full', 'Maintenance']),
         ],
       ),
       Mod(
         id: 'payments',
         title: 'Payments',
         icon: Icons.payments_rounded,
-        color: const Color(0xFF059669),
+        color: mint,
         roles: ['admin', 'warden'],
         canAdd: ['admin'],
         canEdit: ['admin'],
@@ -152,7 +310,8 @@ class Store extends ChangeNotifier {
           FieldDef('name', 'Student Name'),
           FieldDef('month', 'Billing Month'),
           FieldDef('amount', 'Amount (BDT)'),
-          FieldDef('method', 'Method', options: ['bKash', 'Nagad', 'Bank', 'Cash']),
+          FieldDef('method', 'Method',
+              options: ['bKash', 'Nagad', 'Bank', 'Cash']),
           FieldDef('status', 'Status', options: ['Paid', 'Due']),
           FieldDef('date', 'Date'),
         ],
@@ -161,7 +320,7 @@ class Store extends ChangeNotifier {
         id: 'attendance',
         title: 'Attendance',
         icon: Icons.fact_check_rounded,
-        color: const Color(0xFF4F46E5),
+        color: primary,
         roles: ['admin', 'warden', 'guard'],
         canAdd: ['admin', 'warden', 'guard'],
         canEdit: ['admin', 'warden', 'guard'],
@@ -170,7 +329,8 @@ class Store extends ChangeNotifier {
           FieldDef('sid', 'Student ID'),
           FieldDef('name', 'Student Name'),
           FieldDef('date', 'Date'),
-          FieldDef('status', 'Status', options: ['Present', 'Late', 'Absent', 'On Leave']),
+          FieldDef('status', 'Status',
+              options: ['Present', 'Late', 'Absent', 'On Leave']),
           FieldDef('time', 'Check-in Time'),
         ],
       ),
@@ -178,14 +338,15 @@ class Store extends ChangeNotifier {
         id: 'notices',
         title: 'Notices',
         icon: Icons.campaign_rounded,
-        color: const Color(0xFFD97706),
+        color: amber,
         roles: ['admin', 'warden', 'guard'],
         canAdd: ['admin', 'warden'],
         canEdit: ['admin', 'warden'],
         canDelete: ['admin', 'warden'],
         fields: const [
           FieldDef('title', 'Notice Title'),
-          FieldDef('category', 'Category', options: ['General', 'Urgent', 'Meal', 'Exam', 'Rule']),
+          FieldDef('category', 'Category',
+              options: ['General', 'Urgent', 'Meal', 'Exam', 'Rule']),
           FieldDef('date', 'Date'),
           FieldDef('by', 'Posted By', options: ['Admin', 'Warden']),
           FieldDef('body', 'Notice Details', multiline: true),
@@ -195,7 +356,7 @@ class Store extends ChangeNotifier {
         id: 'visitors',
         title: 'Visitors',
         icon: Icons.badge_rounded,
-        color: const Color(0xFF7C3AED),
+        color: violet,
         roles: ['admin', 'warden', 'guard'],
         canAdd: ['admin', 'guard'],
         canEdit: ['admin', 'guard'],
@@ -223,19 +384,19 @@ class Store extends ChangeNotifier {
           FieldDef('sid', 'Student ID'),
           FieldDef('name', 'Student Name'),
           FieldDef('room', 'Room No'),
-          FieldDef('category', 'Category', options: ['Electrical', 'Plumbing', 'WiFi', 'Cleaning', 'Other']),
+          FieldDef('category', 'Category',
+              options: ['Electrical', 'Plumbing', 'WiFi', 'Cleaning', 'Other']),
           FieldDef('issue', 'Issue Details', multiline: true),
           FieldDef('date', 'Date'),
-          FieldDef('status', 'Status', options: ['Open', 'In Progress', 'Resolved']),
+          FieldDef('status', 'Status',
+              options: ['Open', 'In Progress', 'Resolved']),
         ],
       ),
-
-      // --- 11 Unique Smart Modules ---
       Mod(
         id: 'sos',
         title: 'Emergency SOS',
         icon: Icons.sos_rounded,
-        color: const Color(0xFFDC2626),
+        color: coral,
         roles: ['admin', 'warden', 'guard'],
         canAdd: [],
         canEdit: ['admin', 'warden', 'guard'],
@@ -244,17 +405,19 @@ class Store extends ChangeNotifier {
           FieldDef('sid', 'Student ID'),
           FieldDef('name', 'Student Name'),
           FieldDef('room', 'Room No'),
-          FieldDef('type', 'Emergency Type', options: ['Medical', 'Security', 'Fire/Hazard', 'Other']),
+          FieldDef('type', 'Emergency Type',
+              options: ['Medical', 'Security', 'Fire/Hazard', 'Other']),
           FieldDef('note', 'Details', multiline: true, required: false),
           FieldDef('time', 'Alert Time'),
-          FieldDef('status', 'Status', options: ['Active', 'Responded', 'Resolved']),
+          FieldDef('status', 'Status',
+              options: ['Active', 'Responded', 'Resolved']),
         ],
       ),
       Mod(
         id: 'gatepass',
         title: 'Digital Gate Pass',
         icon: Icons.qr_code_2_rounded,
-        color: const Color(0xFF0284C7),
+        color: sky,
         roles: ['admin', 'warden', 'guard'],
         canAdd: ['admin', 'warden'],
         canEdit: ['admin', 'warden', 'guard'],
@@ -268,14 +431,20 @@ class Store extends ChangeNotifier {
           FieldDef('outDate', 'Out Date'),
           FieldDef('returnDate', 'Return Date'),
           FieldDef('code', 'Pass Code'),
-          FieldDef('status', 'Status', options: ['Pending', 'Approved', 'Exited', 'Returned', 'Rejected']),
+          FieldDef('status', 'Status', options: [
+            'Pending',
+            'Approved',
+            'Exited',
+            'Returned',
+            'Rejected'
+          ]),
         ],
       ),
       Mod(
         id: 'assets',
         title: 'Room Assets',
         icon: Icons.inventory_2_rounded,
-        color: const Color(0xFF0F766E),
+        color: mint,
         roles: ['admin', 'warden'],
         canAdd: ['admin', 'warden'],
         canEdit: ['admin', 'warden'],
@@ -286,17 +455,20 @@ class Store extends ChangeNotifier {
           FieldDef('bed', 'Bed & Mattress', options: ['Good', 'Damaged']),
           FieldDef('fan', 'Ceiling Fan', options: ['Good', 'Damaged']),
           FieldDef('light', 'Tube Light', options: ['Good', 'Damaged']),
-          FieldDef('table', 'Study Table/Chair', options: ['Good', 'Damaged']),
-          FieldDef('keys', 'Room Keys', options: ['Handed Over', 'Missing']),
+          FieldDef('table', 'Study Table/Chair',
+              options: ['Good', 'Damaged']),
+          FieldDef('keys', 'Room Keys',
+              options: ['Handed Over', 'Missing']),
           FieldDef('notes', 'Remarks', required: false, multiline: true),
-          FieldDef('status', 'Handover Status', options: ['Verified', 'Issue Noted']),
+          FieldDef('status', 'Handover Status',
+              options: ['Verified', 'Issue Noted']),
         ],
       ),
       Mod(
         id: 'parcels',
         title: 'Parcel Locker',
         icon: Icons.local_shipping_rounded,
-        color: const Color(0xFF9333EA),
+        color: violet,
         roles: ['admin', 'warden', 'guard'],
         canAdd: ['admin', 'guard'],
         canEdit: ['admin', 'guard'],
@@ -314,26 +486,34 @@ class Store extends ChangeNotifier {
         id: 'whistleblower',
         title: 'Anonymous Box',
         icon: Icons.shield_rounded,
-        color: const Color(0xFF1E293B),
+        color: ink,
         roles: ['admin'],
         canAdd: [],
         canEdit: ['admin'],
         canDelete: ['admin'],
         fields: const [
           FieldDef('trackCode', 'Tracking Code'),
-          FieldDef('category', 'Category', options: ['Ragging', 'Harassment', 'Food Quality', 'Staff Misconduct', 'Safety']),
+          FieldDef('category', 'Category', options: [
+            'Ragging',
+            'Harassment',
+            'Food Quality',
+            'Staff Misconduct',
+            'Safety'
+          ]),
           FieldDef('location', 'Floor / Area'),
           FieldDef('details', 'Anonymous Report', multiline: true),
           FieldDef('date', 'Date'),
-          FieldDef('status', 'Status', options: ['Received', 'Under Review', 'Action Taken', 'Closed']),
-          FieldDef('adminReply', 'Admin Action Note', required: false, multiline: true),
+          FieldDef('status', 'Status',
+              options: ['Received', 'Under Review', 'Action Taken', 'Closed']),
+          FieldDef('adminReply', 'Admin Action Note',
+              required: false, multiline: true),
         ],
       ),
       Mod(
         id: 'lostfound',
         title: 'Lost & Found',
         icon: Icons.find_in_page_rounded,
-        color: const Color(0xFFCA8A04),
+        color: amber,
         roles: ['admin', 'warden', 'guard'],
         canAdd: ['admin', 'warden', 'guard'],
         canEdit: ['admin', 'warden', 'guard'],
@@ -352,7 +532,7 @@ class Store extends ChangeNotifier {
         id: 'sick',
         title: 'Sick & Medicine',
         icon: Icons.medical_services_rounded,
-        color: const Color(0xFFE11D48),
+        color: coral,
         roles: ['admin', 'warden'],
         canAdd: ['admin', 'warden'],
         canEdit: ['admin', 'warden'],
@@ -362,17 +542,23 @@ class Store extends ChangeNotifier {
           FieldDef('name', 'Student Name'),
           FieldDef('room', 'Room No'),
           FieldDef('symptom', 'Symptoms / Condition'),
-          FieldDef('need', 'Support Needed', options: ['Room Meal', 'Medicine', 'Doctor Call', 'Hospital Escort']),
+          FieldDef('need', 'Support Needed', options: [
+            'Room Meal',
+            'Medicine',
+            'Doctor Call',
+            'Hospital Escort'
+          ]),
           FieldDef('note', 'Extra Note', required: false, multiline: true),
           FieldDef('date', 'Date'),
-          FieldDef('status', 'Status', options: ['Pending', 'Assisted', 'Recovered']),
+          FieldDef('status', 'Status',
+              options: ['Pending', 'Assisted', 'Recovered']),
         ],
       ),
       Mod(
         id: 'laundry',
         title: 'Laundry & Facility',
         icon: Icons.local_laundry_service_rounded,
-        color: const Color(0xFF0891B2),
+        color: sky,
         roles: ['admin', 'warden'],
         canAdd: ['admin', 'warden'],
         canEdit: ['admin', 'warden'],
@@ -380,17 +566,30 @@ class Store extends ChangeNotifier {
         fields: const [
           FieldDef('sid', 'Student ID'),
           FieldDef('name', 'Student Name'),
-          FieldDef('facility', 'Facility', options: ['Washing Machine 1', 'Washing Machine 2', 'Iron Station', 'Common TV/Game Room']),
+          FieldDef('facility', 'Facility', options: [
+            'Washing Machine 1',
+            'Washing Machine 2',
+            'Iron Station',
+            'Common TV/Game Room'
+          ]),
           FieldDef('date', 'Date'),
-          FieldDef('slot', 'Time Slot', options: ['08:00-09:00', '10:00-11:00', '14:00-15:00', '16:00-17:00', '18:00-19:00', '20:00-21:00']),
-          FieldDef('status', 'Status', options: ['Booked', 'Completed', 'Cancelled']),
+          FieldDef('slot', 'Time Slot', options: [
+            '08:00-09:00',
+            '10:00-11:00',
+            '14:00-15:00',
+            '16:00-17:00',
+            '18:00-19:00',
+            '20:00-21:00'
+          ]),
+          FieldDef('status', 'Status',
+              options: ['Booked', 'Completed', 'Cancelled']),
         ],
       ),
       Mod(
         id: 'studyroom',
         title: 'Study Room',
         icon: Icons.menu_book_rounded,
-        color: const Color(0xFF3730A3),
+        color: primaryDark,
         roles: ['admin', 'warden'],
         canAdd: ['admin', 'warden'],
         canEdit: ['admin', 'warden'],
@@ -398,19 +597,30 @@ class Store extends ChangeNotifier {
         fields: const [
           FieldDef('sid', 'Student ID'),
           FieldDef('name', 'Student Name'),
-          FieldDef('type', 'Entry Type', options: ['Seat Reservation', 'Quiet Hours Report']),
-          FieldDef('seat', 'Seat / Floor', options: ['Seat A1', 'Seat A2', 'Seat A3', 'Seat B1', 'Seat B2', 'Seat B3', 'Quiet Zone']),
+          FieldDef('type', 'Entry Type',
+              options: ['Seat Reservation', 'Quiet Hours Report']),
+          FieldDef('seat', 'Seat / Floor', options: [
+            'Seat A1',
+            'Seat A2',
+            'Seat A3',
+            'Seat B1',
+            'Seat B2',
+            'Seat B3',
+            'Quiet Zone'
+          ]),
           FieldDef('date', 'Date'),
-          FieldDef('slot', 'Time Slot', options: ['09:00-12:00', '14:00-17:00', '19:00-22:00', '22:00-01:00']),
+          FieldDef('slot', 'Time Slot',
+              options: ['09:00-12:00', '14:00-17:00', '19:00-22:00', '22:00-01:00']),
           FieldDef('note', 'Note', required: false),
-          FieldDef('status', 'Status', options: ['Active', 'Completed', 'Resolved']),
+          FieldDef('status', 'Status',
+              options: ['Active', 'Completed', 'Resolved']),
         ],
       ),
       Mod(
         id: 'roomswap',
         title: 'Room Swap',
         icon: Icons.swap_horiz_rounded,
-        color: const Color(0xFF6D28D9),
+        color: violet,
         roles: ['admin', 'warden'],
         canAdd: [],
         canEdit: ['admin', 'warden'],
@@ -420,16 +630,18 @@ class Store extends ChangeNotifier {
           FieldDef('name', 'Requester Name'),
           FieldDef('currentRoom', 'Current Room'),
           FieldDef('desiredRoom', 'Desired Room / Floor'),
-          FieldDef('preference', 'Lifestyle', options: ['Quiet', 'Early Bird', 'Night Owl', 'Any']),
+          FieldDef('preference', 'Lifestyle',
+              options: ['Quiet', 'Early Bird', 'Night Owl', 'Any']),
           FieldDef('partnerSid', 'Swap Partner ID', required: false),
-          FieldDef('status', 'Status', options: ['Open', 'Matched', 'Approved', 'Rejected']),
+          FieldDef('status', 'Status',
+              options: ['Open', 'Matched', 'Approved', 'Rejected']),
         ],
       ),
       Mod(
         id: 'clearance',
         title: 'No-Dues Clearance',
         icon: Icons.verified_rounded,
-        color: const Color(0xFF15803D),
+        color: mint,
         roles: ['admin', 'warden'],
         canAdd: [],
         canEdit: ['admin', 'warden'],
@@ -438,23 +650,25 @@ class Store extends ChangeNotifier {
           FieldDef('sid', 'Student ID'),
           FieldDef('name', 'Student Name'),
           FieldDef('room', 'Room No'),
-          FieldDef('duesCheck', 'Dues Check', options: ['Clear', 'Pending Due']),
-          FieldDef('assetsCheck', 'Assets Check', options: ['Clear', 'Damaged Item']),
-          FieldDef('complaintsCheck', 'Complaints Check', options: ['Clear', 'Open Issue']),
+          FieldDef('duesCheck', 'Dues Check',
+              options: ['Clear', 'Pending Due']),
+          FieldDef('assetsCheck', 'Assets Check',
+              options: ['Clear', 'Damaged Item']),
+          FieldDef('complaintsCheck', 'Complaints Check',
+              options: ['Clear', 'Open Issue']),
           FieldDef('certNo', 'Certificate No'),
           FieldDef('date', 'Date'),
-          FieldDef('status', 'Status', options: ['Verified', 'Blocked', 'Pending']),
+          FieldDef('status', 'Status',
+              options: ['Verified', 'Blocked', 'Pending']),
         ],
       ),
     ];
-
     for (final m in list) {
       mods[m.id] = m;
     }
   }
 
   String _pid(String sid) => sid.trim().replaceAll('/', '_');
-
   String todayStr() {
     final now = DateTime.now();
     return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
@@ -509,7 +723,6 @@ class Store extends ChangeNotifier {
         );
         _subs.add(sub);
       }
-
       final nSub = _db.collection('notifications').snapshots().listen(
         (snap) {
           notifications
@@ -519,13 +732,24 @@ class Store extends ChangeNotifier {
               d.data().forEach((k, v) => rec[k] = '${v ?? ''}');
               return rec;
             }));
-          notifications.sort((a, b) => (b['ts'] ?? '').compareTo(a['ts'] ?? ''));
+          notifications
+              .sort((a, b) => (b['ts'] ?? '').compareTo(a['ts'] ?? ''));
           notifyListeners();
         },
         onError: (_) {},
       );
       _subs.add(nSub);
-
+      final idSub = _db.collection('available_ids').snapshots().listen(
+        (snap) {
+          _availableIdCache = snap.docs
+              .map((d) => d.data()['sid']?.toString() ?? '')
+              .where((s) => s.isNotEmpty)
+              .toList();
+          notifyListeners();
+        },
+        onError: (_) {},
+      );
+      _subs.add(idSub);
       await _seedDemoIfEmpty();
     } catch (_) {
       syncError = _netError;
@@ -557,7 +781,6 @@ class Store extends ChangeNotifier {
         });
         await setStudentPassword('2211221122', '123456');
       }
-
       final roomCheck = await _db.collection('rooms').limit(1).get();
       if (roomCheck.docs.isEmpty) {
         await _db.collection('rooms').add({
@@ -577,7 +800,6 @@ class Store extends ChangeNotifier {
           'status': 'Available',
         });
       }
-
       final noticeCheck = await _db.collection('notices').limit(1).get();
       if (noticeCheck.docs.isEmpty) {
         await _db.collection('notices').add({
@@ -588,6 +810,19 @@ class Store extends ChangeNotifier {
           'body':
               'Use the Smart Hub for Digital Gate Pass, SOS Alerts, Parcel Logs, Laundry Slots, Study Room Booking, and Auto No-Dues Clearance.',
         });
+      }
+      final idCheck = await _db.collection('available_ids').limit(1).get();
+      if (idCheck.docs.isEmpty) {
+        final demoIds = [
+          '2211221123', '2211221124', '2211221125',
+          '2211221126', '2211221127', '2211221128',
+          '2211221129', '2211221130', '2211221131',
+          '2211221132', '2211221133', '2211221134',
+          '2211221135', '2211221136', '2211221137',
+        ];
+        for (final id in demoIds) {
+          await _db.collection('available_ids').doc(id).set({'sid': id});
+        }
       }
     } catch (_) {}
   }
@@ -607,25 +842,28 @@ class Store extends ChangeNotifier {
       if (!pwSnap.exists || (saved != _hashPassword(u, p) && saved != p)) {
         return 'Wrong ID/username or password';
       }
-
       if (mods['students']!.rows.any((r) => r['sid'] == u)) {
         role = 'student';
         uid = u;
         notifyListeners();
         return null;
       }
-
-      final stuQuery =
-          await _db.collection('students').where('sid', isEqualTo: u).limit(1).get();
+      final stuQuery = await _db
+          .collection('students')
+          .where('sid', isEqualTo: u)
+          .limit(1)
+          .get();
       if (stuQuery.docs.isNotEmpty) {
         role = 'student';
         uid = u;
         notifyListeners();
         return null;
       }
-
-      final reqQuery =
-          await _db.collection('requests').where('sid', isEqualTo: u).limit(1).get();
+      final reqQuery = await _db
+          .collection('requests')
+          .where('sid', isEqualTo: u)
+          .limit(1)
+          .get();
       if (reqQuery.docs.isNotEmpty) {
         final st = reqQuery.docs.first.data()['status'];
         return st == 'Rejected'
@@ -651,10 +889,8 @@ class Store extends ChangeNotifier {
     });
   }
 
-  Future<({String? error, String? otp, String? maskedPhone})> requestPasswordOtp(
-    String sid,
-    String phone,
-  ) async {
+  Future<({String? error, String? otp, String? maskedPhone})>
+      requestPasswordOtp(String sid, String phone) async {
     sid = sid.trim();
     phone = phone.trim();
     if (sid.isEmpty || phone.isEmpty) {
@@ -665,16 +901,27 @@ class Store extends ChangeNotifier {
       );
     }
     try {
-      final stuQuery =
-          await _db.collection('students').where('sid', isEqualTo: sid).limit(1).get();
+      final stuQuery = await _db
+          .collection('students')
+          .where('sid', isEqualTo: sid)
+          .limit(1)
+          .get();
       if (stuQuery.docs.isEmpty) {
-        return (error: 'No active student found with ID $sid', otp: null, maskedPhone: null);
+        return (
+          error: 'No active student found with ID $sid',
+          otp: null,
+          maskedPhone: null
+        );
       }
-      final savedPhone = (stuQuery.docs.first.data()['phone'] ?? '').toString().trim();
+      final savedPhone =
+          (stuQuery.docs.first.data()['phone'] ?? '').toString().trim();
       if (savedPhone != phone) {
-        return (error: 'Phone number does not match our records', otp: null, maskedPhone: null);
+        return (
+          error: 'Phone number does not match our records',
+          otp: null,
+          maskedPhone: null
+        );
       }
-
       final code = (100000 + Random.secure().nextInt(900000)).toString();
       final expiresAt =
           DateTime.now().add(const Duration(minutes: 2)).millisecondsSinceEpoch;
@@ -683,7 +930,6 @@ class Store extends ChangeNotifier {
         'exp': expiresAt,
         'phone': savedPhone,
       });
-
       return (error: null, otp: code, maskedPhone: _maskPhone(savedPhone));
     } catch (_) {
       return (error: _netError, otp: null, maskedPhone: null);
@@ -696,17 +942,16 @@ class Store extends ChangeNotifier {
     enteredOtp = enteredOtp.trim();
     newPass = newPass.trim();
     if (enteredOtp.length != 6) return 'Enter the 6-digit OTP code';
-    if (newPass.length < 6) return 'New password must be at least 6 characters';
-
+    if (newPass.length < 6) {
+      return 'New password must be at least 6 characters';
+    }
     try {
       final docRef = _db.collection('otp_codes').doc(_pid(sid));
       final snap = await docRef.get();
       if (!snap.exists) return 'No active OTP found. Please request a new one.';
-
       final data = snap.data()!;
       final savedOtp = '${data['otp'] ?? ''}';
       final exp = (data['exp'] as num?)?.toInt() ?? 0;
-
       if (DateTime.now().millisecondsSinceEpoch > exp) {
         await docRef.delete();
         return 'OTP expired (2 min limit). Please request a new one.';
@@ -714,7 +959,6 @@ class Store extends ChangeNotifier {
       if (savedOtp != enteredOtp) {
         return 'Invalid OTP code. Please try again.';
       }
-
       await setStudentPassword(sid, newPass);
       await docRef.delete();
       return null;
@@ -729,15 +973,20 @@ class Store extends ChangeNotifier {
     if (users.containsKey(id)) return 'This ID is reserved';
     if ((r['name'] ?? '').trim().isEmpty) return 'Full Name is required';
     if ((r['phone'] ?? '').trim().isEmpty) return 'Phone Number is required';
-    if (password.trim().length < 6) return 'Password must be at least 6 characters';
-
+    if (password.trim().length < 6) {
+      return 'Password must be at least 6 characters';
+    }
     try {
-      final existingStu =
-          await _db.collection('students').where('sid', isEqualTo: id).limit(1).get();
+      final existingStu = await _db
+          .collection('students')
+          .where('sid', isEqualTo: id)
+          .limit(1)
+          .get();
       if (existingStu.docs.isNotEmpty) {
         return 'This Student ID is already registered and active.';
       }
-      final existingReq = await _db.collection('requests').where('sid', isEqualTo: id).get();
+      final existingReq =
+          await _db.collection('requests').where('sid', isEqualTo: id).get();
       if (existingReq.docs.any((d) => d.data()['status'] != 'Rejected')) {
         return 'A registration request with this Student ID already exists.';
       }
@@ -746,6 +995,9 @@ class Store extends ChangeNotifier {
       }
       await setStudentPassword(id, password);
       create(mods['requests']!, {...r, 'status': 'Pending'});
+      try {
+        await _db.collection('available_ids').doc(id).delete();
+      } catch (_) {}
       addNotif(
         target: 'admin',
         title: 'New Registration Request',
@@ -765,26 +1017,30 @@ class Store extends ChangeNotifier {
     return null;
   }
 
-  List<Mod> get visibleMods => mods.values.where((m) => m.roles.contains(role)).toList();
+  List<Mod> get visibleMods =>
+      mods.values.where((m) => m.roles.contains(role)).toList();
 
   List<Rec> get myNotifications => notifications.where((n) {
         final t = n['target'] ?? '';
         return t == 'all' || t == role || t == uid;
       }).toList();
 
-  int get unreadNotifCount => myNotifications.where((n) => n['read'] != 'true').length;
+  int get unreadNotifCount =>
+      myNotifications.where((n) => n['read'] != 'true').length;
 
   Future<void> markAllNotifsRead() async {
     for (final n in myNotifications) {
       if (n['read'] != 'true' && n['_id'] != null) {
         try {
-          await _db.collection('notifications').doc(n['_id']).update({'read': 'true'});
+          await _db
+              .collection('notifications')
+              .doc(n['_id'])
+              .update({'read': 'true'});
         } catch (_) {}
       }
     }
   }
 
-  // FIX #2: addNotif now catches Firestore write errors
   void addNotif({
     required String target,
     required String title,
@@ -799,22 +1055,23 @@ class Store extends ChangeNotifier {
       'ts': DateTime.now().millisecondsSinceEpoch.toString(),
       'read': 'false',
       'urgent': urgent ? 'true' : 'false',
-    }).catchError((_) {
-      // Notification is non-critical — swallow silently
-    });
+    }).catchError((_) {});
   }
 
-  // FIX #2: create catches write errors, then sends follow-up notif
   void create(Mod m, Rec r) {
     final data = Map<String, String>.from(r)..remove('_id');
     _db.collection(m.id).add(data).then((_) {
       if (m.id == 'notices') {
-        addNotif(target: 'all', title: 'Notice: ${data['title'] ?? ''}', body: data['body'] ?? '');
+        addNotif(
+            target: 'all',
+            title: 'Notice: ${data['title'] ?? ''}',
+            body: data['body'] ?? '');
       } else if (m.id == 'parcels' && (data['sid'] ?? '').isNotEmpty) {
         addNotif(
           target: data['sid']!,
           title: 'Parcel Arrived at Main Gate',
-          body: 'Your ${data['courier'] ?? 'courier'} parcel is waiting at the security desk.',
+          body:
+              'Your ${data['courier'] ?? 'courier'} parcel is waiting at the security desk.',
         );
       }
     }).catchError((_) {
@@ -823,7 +1080,6 @@ class Store extends ChangeNotifier {
     });
   }
 
-  // FIX #2: save catches write errors
   void save(Mod m, Rec r) {
     final id = r['_id'];
     if (id == null || id.isEmpty) {
@@ -837,7 +1093,6 @@ class Store extends ChangeNotifier {
     });
   }
 
-  // FIX #2: remove catches write errors
   void remove(Mod m, Rec r) {
     final id = r['_id'];
     if (id != null && id.isNotEmpty) {
@@ -864,7 +1119,6 @@ class Store extends ChangeNotifier {
     remove(mods['students']!, stu);
   }
 
-  // FIX #3: password write is caught; student still created but error surfaced
   String? createStudentDirectly(Rec stu) {
     final sid = (stu['sid'] ?? '').trim();
     if (sid.isEmpty) return 'Student ID is required';
@@ -875,9 +1129,7 @@ class Store extends ChangeNotifier {
     stu['room'] = '';
     final err = updateStudentRoom(stu, assignedRoom);
     if (err != null) return err;
-
     create(mods['students']!, stu);
-    // Fire-and-forget with error surfacing (admin can retry via password reset)
     setStudentPassword(sid, sid).catchError((_) {
       syncError = 'Password set failed for $sid — ask admin to reset';
       notifyListeners();
@@ -889,9 +1141,9 @@ class Store extends ChangeNotifier {
     newRoom = newRoom.trim();
     final oldRoom = (stu['room'] ?? '').trim();
     if (newRoom == oldRoom) return null;
-
     if (newRoom.isNotEmpty) {
-      final matches = mods['rooms']!.rows.where((r) => r['room'] == newRoom).toList();
+      final matches =
+          mods['rooms']!.rows.where((r) => r['room'] == newRoom).toList();
       if (matches.isEmpty) return 'Room $newRoom does not exist';
       final target = matches.first;
       final cap = int.tryParse(target['capacity'] ?? '1') ?? 1;
@@ -901,7 +1153,6 @@ class Store extends ChangeNotifier {
       target['status'] = (occ + 1 >= cap) ? 'Full' : 'Available';
       save(mods['rooms']!, target);
     }
-
     if (oldRoom.isNotEmpty) {
       final oldMatches =
           mods['rooms']!.rows.where((r) => r['room'] == oldRoom).toList();
@@ -913,7 +1164,6 @@ class Store extends ChangeNotifier {
         save(mods['rooms']!, prev);
       }
     }
-
     stu['room'] = newRoom;
     return null;
   }
@@ -934,7 +1184,6 @@ class Store extends ChangeNotifier {
     };
     final err = updateStudentRoom(newStu, roomNo);
     if (err != null) return err;
-
     create(mods['students']!, newStu);
     req['status'] = 'Approved';
     save(mods['requests']!, req);
@@ -952,12 +1201,11 @@ class Store extends ChangeNotifier {
     save(mods['requests']!, req);
   }
 
-  // --- 11 Smart Unique Feature Actions ---
-
   Future<void> triggerSos(String type, String note) async {
     final stu = currentStudent;
     final name = stu?['name'] ?? uid;
-    final room = (stu?['room']?.isNotEmpty == true) ? stu!['room']! : 'Unknown';
+    final room =
+        (stu?['room']?.isNotEmpty == true) ? stu!['room']! : 'Unknown';
     create(mods['sos']!, {
       'sid': uid,
       'name': name,
@@ -1094,9 +1342,7 @@ class Store extends ChangeNotifier {
         r['date'] == date &&
         r['slot'] == slot &&
         r['status'] == 'Booked');
-    if (conflict) {
-      return '$facility is already booked for $slot on $date.';
-    }
+    if (conflict) return '$facility is already booked for $slot on $date.';
     final stu = currentStudent;
     create(mods['laundry']!, {
       'sid': uid,
@@ -1123,9 +1369,7 @@ class Store extends ChangeNotifier {
           r['date'] == date &&
           r['slot'] == slot &&
           r['status'] == 'Active');
-      if (conflict) {
-        return '$seat is already reserved for $slot on $date.';
-      }
+      if (conflict) return '$seat is already reserved for $slot on $date.';
     } else if (note.trim().isEmpty) {
       return 'Please describe the noise issue.';
     }
@@ -1189,8 +1433,10 @@ class Store extends ChangeNotifier {
   }
 
   String? approveRoomSwap(Rec swapRec) {
-    final s1List =
-        mods['students']!.rows.where((s) => s['sid'] == swapRec['sid']).toList();
+    final s1List = mods['students']!
+        .rows
+        .where((s) => s['sid'] == swapRec['sid'])
+        .toList();
     final s2List = mods['students']!
         .rows
         .where((s) => s['sid'] == swapRec['partnerSid'])
@@ -1203,24 +1449,29 @@ class Store extends ChangeNotifier {
     final r1 = s1['room'] ?? '';
     final r2 = s2['room'] ?? '';
     if (r1 == r2) return 'Both students are already in the same room.';
-
     s1['room'] = r2;
     s2['room'] = r1;
     save(mods['students']!, s1);
     save(mods['students']!, s2);
     swapRec['status'] = 'Approved';
     save(mods['roomswap']!, swapRec);
-    addNotif(target: s1['sid']!, title: 'Room Swap Approved', body: 'Your new room is $r2.');
-    addNotif(target: s2['sid']!, title: 'Room Swap Approved', body: 'Your new room is $r1.');
+    addNotif(
+        target: s1['sid']!,
+        title: 'Room Swap Approved',
+        body: 'Your new room is $r2.');
+    addNotif(
+        target: s2['sid']!,
+        title: 'Room Swap Approved',
+        body: 'Your new room is $r1.');
     return null;
   }
 
   Future<Rec> runAutoClearanceCheck() async {
     final stu = currentStudent;
     final room = stu?['room'] ?? '';
-
-    final hasDue =
-        mods['payments']!.rows.any((p) => p['sid'] == uid && p['status'] != 'Paid');
+    final hasDue = mods['payments']!
+        .rows
+        .any((p) => p['sid'] == uid && p['status'] != 'Paid');
     final hasDamagedAsset = mods['assets']!.rows.any((a) =>
         (a['sid'] == uid || (room.isNotEmpty && a['room'] == room)) &&
         (a['bed'] == 'Damaged' ||
@@ -1228,14 +1479,14 @@ class Store extends ChangeNotifier {
             a['light'] == 'Damaged' ||
             a['table'] == 'Damaged' ||
             a['keys'] == 'Missing'));
-    final hasOpenComplaint =
-        mods['complaints']!.rows.any((c) => c['sid'] == uid && c['status'] != 'Resolved');
-
+    final hasOpenComplaint = mods['complaints']!
+        .rows
+        .any((c) => c['sid'] == uid && c['status'] != 'Resolved');
     final allClear = !hasDue && !hasDamagedAsset && !hasOpenComplaint;
     final certNo =
         allClear ? 'SEU-CLR-${10000 + Random().nextInt(90000)}' : 'BLOCKED';
-
-    final existing = mods['clearance']!.rows.where((c) => c['sid'] == uid).toList();
+    final existing =
+        mods['clearance']!.rows.where((c) => c['sid'] == uid).toList();
     final rec = <String, String>{
       if (existing.isNotEmpty && existing.first['_id'] != null)
         '_id': existing.first['_id']!,
@@ -1250,12 +1501,12 @@ class Store extends ChangeNotifier {
       'status': allClear ? 'Verified' : 'Blocked',
     };
     save(mods['clearance']!, rec);
-
     if (allClear) {
       addNotif(
         target: 'admin',
         title: 'Auto-Clearance Verified',
-        body: '${stu?['name'] ?? uid} ($uid) passed all No-Dues checks ($certNo).',
+        body:
+            '${stu?['name'] ?? uid} ($uid) passed all No-Dues checks ($certNo).',
       );
     }
     return rec;
