@@ -469,124 +469,6 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  void _openIdPicker(BuildContext sheetCtx, TextEditingController ctl) {
-    final searchCtl = TextEditingController();
-    showModalBottomSheet(
-      context: sheetCtx,
-      isScrollControlled: true,
-      constraints: sheetConstraints,
-      shape: sheetShape,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) {
-          final ids = Store.i.availableIds
-              .where((id) => id.contains(searchCtl.text.trim()))
-              .toList();
-          return Padding(
-            padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20),
-            child: SizedBox(
-              height: 480,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                            gradient: brandGradient,
-                            borderRadius: BorderRadius.circular(12)),
-                        child: const Icon(Icons.pin_rounded,
-                            color: Colors.white, size: 18),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text('Select Available ID',
-                          style: TextStyle(
-                              fontSize: 18, fontWeight: FontWeight.w800)),
-                    ]),
-                    const SizedBox(height: 4),
-                    Text('${Store.i.availableIds.length} IDs available',
-                        style: const TextStyle(color: muted, fontSize: 12)),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: searchCtl,
-                      onChanged: (_) => set(() {}),
-                      autofocus: true,
-                      decoration: InputDecoration(
-                        hintText: 'Search ID…',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: searchCtl.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.close_rounded),
-                                onPressed: () {
-                                  searchCtl.clear();
-                                  set(() {});
-                                })
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: ids.isEmpty
-                          ? const Center(
-                              child: Text('No matching IDs available',
-                                  style: TextStyle(color: muted)))
-                          : ListView.separated(
-                              itemCount: ids.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 6),
-                              itemBuilder: (_, i) => InkWell(
-                                onTap: () {
-                                  ctl.text = ids[i];
-                                  Navigator.pop(ctx);
-                                },
-                                borderRadius: BorderRadius.circular(14),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 14),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                        color: const Color(0xFFE2E8F0)),
-                                  ),
-                                  child: Row(children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                          gradient: brandGradient,
-                                          borderRadius:
-                                              BorderRadius.circular(10)),
-                                      child: Text(
-                                        ids[i].substring(ids[i].length - 2),
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w800),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(ids[i],
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 15)),
-                                    const Spacer(),
-                                    const Icon(Icons.chevron_right_rounded,
-                                        color: muted),
-                                  ]),
-                                ),
-                              ),
-                            ),
-                    ),
-                  ]),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   void _openRegister() {
     final ctls = {
       'sid': TextEditingController(),
@@ -623,21 +505,15 @@ class _LoginPageState extends State<LoginPage> {
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.4)),
                   const SizedBox(height: 4),
-                  const Text('Pick from available IDs assigned by the university.',
+                  const Text('Type your own Student ID.',
                       style: TextStyle(color: muted, fontSize: 12)),
                   const SizedBox(height: 18),
                   TextField(
                     controller: ctls['sid'],
-                    readOnly: true,
-                    onTap: () => _openIdPicker(sheet, ctls['sid']!),
-                    decoration: InputDecoration(
-                      labelText: 'Student ID (tap to select)',
-                      prefixIcon: const Icon(Icons.badge_rounded),
-                      suffixIcon: IconButton(
-                          icon: const Icon(Icons.search_rounded),
-                          onPressed: () =>
-                              _openIdPicker(sheet, ctls['sid']!)),
-                    ),
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'Student ID',
+                        prefixIcon: Icon(Icons.badge_rounded)),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -746,7 +622,7 @@ class _LoginPageState extends State<LoginPage> {
                               : () async {
                                   if (ctls['sid']!.text.trim().isEmpty) {
                                     set(() => regErr =
-                                        'Please select a Student ID');
+                                        'Please enter your Student ID');
                                     return;
                                   }
                                   set(() {
