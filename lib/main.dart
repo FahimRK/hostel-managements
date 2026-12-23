@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'firebase_config.dart';
@@ -7,7 +8,7 @@ import 'student.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: firebaseOptions);
-  await Store.i.init();
+  unawaited(Store.i.init());
   runApp(const HostelApp());
 }
 
@@ -1532,7 +1533,7 @@ class _RoomDirectoryPageState extends State<RoomDirectoryPage> {
                                                 borderRadius:
                                                     BorderRadius.circular(10)),
                                             child: Text(
-                                              (s['name'] ?? '?')
+                                              '${s['name'] ?? ''}?'
                                                   .substring(0, 1)
                                                   .toUpperCase(),
                                               style: const TextStyle(
@@ -1846,7 +1847,7 @@ class _ModulePageState extends State<ModulePage> {
                               gradient: brandGradient,
                               borderRadius: BorderRadius.circular(10)),
                           child: Text(
-                            (s['name'] ?? '?').substring(0, 1).toUpperCase(),
+                            '${s['name'] ?? ''}?'.substring(0, 1).toUpperCase(),
                             style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800),
@@ -2048,7 +2049,7 @@ class _ModulePageState extends State<ModulePage> {
                   decoration: BoxDecoration(
                       gradient: brandGradient,
                       borderRadius: BorderRadius.circular(16)),
-                  child: Text((stu['name'] ?? '?')[0].toUpperCase(),
+                  child: Text('${stu['name'] ?? ''}?'[0].toUpperCase(),
                       style: const TextStyle(
                           color: Colors.white,
                           fontSize: 22,
@@ -2378,7 +2379,11 @@ class _ModulePageState extends State<ModulePage> {
                           icon: const Icon(Icons.delete_rounded),
                           label: const Text('Delete'),
                           onPressed: () {
-                            Store.i.remove(m, existing);
+                            if (m.id == 'students') {
+                              Store.i.removeStudent(existing);
+                            } else {
+                              Store.i.remove(m, existing);
+                            }
                             Navigator.pop(sheet);
                           },
                         ),
@@ -2420,6 +2425,16 @@ class _ModulePageState extends State<ModulePage> {
                               return;
                             }
                           } else if (isEdit) {
+                            if (m.id == 'students') {
+                              // keep room occupancy in sync
+                              final err = Store.i.updateStudentRoom(
+                                  Map<String, String>.from(existing),
+                                  rec['room'] ?? '');
+                              if (err != null) {
+                                set(() => formErr = err);
+                                return;
+                              }
+                            }
                             Store.i.save(m, rec);
                           } else {
                             Store.i.create(m, rec);
