@@ -1151,7 +1151,7 @@ class Store extends ChangeNotifier {
       'ts': DateTime.now().millisecondsSinceEpoch.toString(),
       'read': 'false',
       'urgent': urgent ? 'true' : 'false',
-    }).catchError((_) {});
+    }).ignore();
   }
 
   void create(Mod m, Rec r) {
@@ -1402,6 +1402,9 @@ class Store extends ChangeNotifier {
       'guardian': req['guardian'] ?? '',
       'status': 'Active',
     };
+    if (mods['students']!.rows.any((r) => r['sid'] == newStu['sid'])) {
+      return 'Student ID ${newStu['sid']} already exists';
+    }
     final err = updateStudentRoom(newStu, roomNo);
     if (err != null) return err;
     create(mods['students']!, newStu);
