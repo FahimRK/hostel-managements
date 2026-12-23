@@ -1671,6 +1671,7 @@ class _ModulePageState extends State<ModulePage> {
     };
     final danger = {
       'Due', 'Absent', 'Rejected', 'Blocked', 'Issue Noted', 'Full',
+      'Cancelled',
     };
     final urgent = m.id == 'sos' && status == 'Active';
     final Color bgC, fgC;
@@ -1767,7 +1768,7 @@ class _ModulePageState extends State<ModulePage> {
       isScrollControlled: true,
       constraints: sheetConstraints,
       shape: sheetShape,
-      builder: (_) => Padding(
+      builder: (sheet) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1797,6 +1798,34 @@ class _ModulePageState extends State<ModulePage> {
                 ),
               ]),
               const Divider(height: 28),
+              if (m.canEdit.contains(Store.i.role) && occ.length < cap) ...[
+                FilledButton.icon(
+                  icon: const Icon(Icons.person_add_rounded),
+                  label: const Text('Assign Student'),
+                  onPressed: () async {
+                    final stu = await pickStudent(sheet);
+                    if (stu == null || !sheet.mounted) return;
+                    final no = room['room'] ?? '';
+                    final same = stu['room'] == no;
+                    final e = same
+                        ? 'Already in this room'
+                        : Store.i.updateStudentRoom(stu, no);
+                    if (e == null) {
+                      Store.i.save(Store.i.mods['students']!, stu);
+                      Store.i.addNotif(
+                          target: stu['sid'] ?? '',
+                          title: 'Room Updated',
+                          body: 'Your new room is $no.');
+                    }
+                    Navigator.pop(sheet);
+                    if (c.mounted) {
+                      ScaffoldMessenger.of(c).showSnackBar(SnackBar(
+                          content: Text(e ?? 'Student assigned to Room $no')));
+                    }
+                  },
+                ),
+                const SizedBox(height: 14),
+              ],
               const Text('Occupants',
                   style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
@@ -2141,6 +2170,12 @@ class _ModulePageState extends State<ModulePage> {
                               'Password must be at least 6 characters');
                           return;
                         }
+                        if (phoneCtl.text.trim() != (stu['phone'] ?? '') &&
+                            !isValidPhone(phoneCtl.text)) {
+                          set(() => err = phoneError);
+                          return;
+                        }
+                        final oldRoom = (stu['room'] ?? '').trim();
                         final roomErr =
                             Store.i.updateStudentRoom(stu, roomCtl.text);
                         if (roomErr != null) {
@@ -2160,6 +2195,16 @@ class _ModulePageState extends State<ModulePage> {
                         }
                         stu['phone'] = phoneCtl.text.trim();
                         Store.i.save(m, stu);
+                        final newRoom = (stu['room'] ?? '').trim();
+                        if (newRoom != oldRoom) {
+                          Store.i.addNotif(
+                            target: stu['sid'] ?? '',
+                            title: 'Room Updated',
+                            body: newRoom.isEmpty
+                                ? 'You have been removed from Room $oldRoom.'
+                                : 'Your new room is $newRoom.',
+                          );
+                        }
                         if (sheet.mounted) {
                           Navigator.pop(sheet);
                           if (c.mounted) {
@@ -2190,10 +2235,12 @@ class _ModulePageState extends State<ModulePage> {
     final ctls = <String, TextEditingController>{};
     final dropVals = <String, String>{};
     for (final f in m.fields) {
-      final initVal = existing?[f.key] ??
+      var initVal = existing?[f.key] ??
           (f.key == 'date'
               ? Store.i.todayStr()
               : (isTimeField(f.key) ? Store.i.nowTimeStr() : ''));
+      // old study room records saved as 'Resolved' show as 'Cancelled'
+      if (m.id == 'studyroom' && initVal == 'Resolved') initVal = 'Cancelled';
       if (f.options != null) {
         dropVals[f.key] =
             f.options!.contains(initVal) ? initVal : f.options!.first;
@@ -2202,6 +2249,10 @@ class _ModulePageState extends State<ModulePage> {
       }
     }
     String? formErr;
+    // every module except these picks an existing student by ID
+    final picks = m.id != 'students' &&
+        m.id != 'requests' &&
+        m.fields.any((f) => f.key == 'sid');
 
     showModalBottomSheet(
       context: c,
@@ -2222,7 +2273,9 @@ class _ModulePageState extends State<ModulePage> {
                       style: const TextStyle(
                           fontSize: 20, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 16),
-                  ...m.fields.map((f) {
+                  ...m.fields
+                      .where((f) => !(picks && f.key == 'name'))
+                      .map((f) {
                     if (f.options != null) {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
@@ -2238,6 +2291,32 @@ class _ModulePageState extends State<ModulePage> {
                       );
                     }
                     final ctl = ctls[f.key]!;
+                    if (picks && (f.key == 'sid' || f.key == 'partnerSid')) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: TextField(
+                          controller: ctl,
+                          readOnly: true,
+                          decoration: InputDecoration(
+                            labelText: f.label,
+                            hintText: 'Tap to search',
+                            suffixIcon: const Icon(Icons.search_rounded),
+                          ),
+                          onTap: () async {
+                            final stu = await pickStudent(sheet);
+                            if (stu == null || !sheet.mounted) return;
+                            set(() {
+                              ctl.text = stu['sid'] ?? '';
+                              if (f.key == 'sid') {
+                                ctls['name']?.text = stu['name'] ?? '';
+                                ctls['room']?.text = stu['room'] ?? '';
+                                ctls['currentRoom']?.text = stu['room'] ?? '';
+                              }
+                            });
+                          },
+                        ),
+                      );
+                    }
                     if (isDateField(f.key)) {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 12),
@@ -2313,11 +2392,17 @@ class _ModulePageState extends State<ModulePage> {
                         onPressed: () {
                           for (final f in m.fields) {
                             if (f.required &&
+                                !(picks && f.key == 'name') &&
                                 f.options == null &&
                                 ctls[f.key]!.text.trim().isEmpty) {
                               set(() => formErr = '${f.label} is required');
                               return;
                             }
+                          }
+                          final phone = ctls['phone']?.text ?? '';
+                          if (m.id == 'visitors' && !isValidPhone(phone)) {
+                            set(() => formErr = phoneError);
+                            return;
                           }
                           final rec = <String, String>{
                             if (existing != null && existing['_id'] != null)
