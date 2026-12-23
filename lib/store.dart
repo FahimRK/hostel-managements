@@ -140,6 +140,61 @@ Future<void> pickTimeInto(BuildContext ctx, TextEditingController ctl) async {
   }
 }
 
+bool isValidSid(String v) => RegExp(r'^\d{13}$').hasMatch(v.trim());
+bool isValidPhone(String v) => RegExp(r'^01[3-9]\d{8}$').hasMatch(v.trim());
+const String sidError = 'Student ID must be exactly 13 digits';
+const String phoneError = 'Enter a valid 11-digit phone number (01XXXXXXXXX)';
+
+/// Search registered students by ID and pick one.
+Future<Rec?> pickStudent(BuildContext context) {
+  String q = '';
+  return showDialog<Rec>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) {
+        final list = Store.i.mods['students']!.rows
+            .where((s) => (s['sid'] ?? '').contains(q.trim()))
+            .toList();
+        return AlertDialog(
+          title: const Text('Select Student'),
+          content: SizedBox(
+            width: 420,
+            height: 380,
+            child: Column(children: [
+              TextField(
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                onChanged: (v) => set(() => q = v),
+                decoration: const InputDecoration(
+                    hintText: 'Search Student ID',
+                    prefixIcon: Icon(Icons.search_rounded)),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: list.isEmpty
+                    ? const Center(child: Text('No registered student found'))
+                    : ListView.builder(
+                        itemCount: list.length,
+                        itemBuilder: (_, i) => ListTile(
+                          title: Text(list[i]['sid'] ?? ''),
+                          subtitle: Text(
+                              '${list[i]['name'] ?? ''} • Room ${(list[i]['room'] ?? '').isEmpty ? '-' : list[i]['room']}'),
+                          onTap: () => Navigator.pop(d, list[i]),
+                        ),
+                      ),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+          ],
+        );
+      },
+    ),
+  );
+}
+
 // ============================================================
 // DATA MODELS
 // ============================================================
@@ -203,6 +258,17 @@ class Store extends ChangeNotifier {
   final Map<String, Mod> mods = {};
   final List<Rec> notifications = [];
   List<String> _availableIdCache = [];
+  final Map<String, Rec> _last = {};
+  // student ID -> own anonymous tracking codes (not part of the report itself)
+  final Map<String, List<String>> _reportCodes = {};
+
+  List<Rec> get myReports {
+    final codes = _reportCodes[uid] ?? const <String>[];
+    return mods['whistleblower']!
+        .rows
+        .where((r) => codes.contains(r['trackCode']))
+        .toList();
+  }
 
   List<String> get availableIds {
     return _availableIdCache.where((id) {
@@ -613,7 +679,7 @@ class Store extends ChangeNotifier {
               options: ['09:00-12:00', '14:00-17:00', '19:00-22:00', '22:00-01:00']),
           FieldDef('note', 'Note', required: false),
           FieldDef('status', 'Status',
-              options: ['Active', 'Completed', 'Resolved']),
+              options: ['Active', 'Completed', 'Cancelled']),
         ],
       ),
       Mod(
@@ -713,6 +779,9 @@ class Store extends ChangeNotifier {
                 d.data().forEach((k, v) => rec[k] = '${v ?? ''}');
                 return rec;
               }));
+            for (final r in m.rows) {
+              _last['${m.id}/${r['_id']}'] = Map<String, String>.from(r);
+            }
             syncError = null;
             notifyListeners();
           },
@@ -750,6 +819,18 @@ class Store extends ChangeNotifier {
         onError: (_) {},
       );
       _subs.add(idSub);
+      final repSub = _db.collection('my_reports').snapshots().listen(
+        (snap) {
+          _reportCodes.clear();
+          for (final d in snap.docs) {
+            _reportCodes[d.id] =
+                List<String>.from(d.data()['codes'] ?? const []);
+          }
+          notifyListeners();
+        },
+        onError: (_) {},
+      );
+      _subs.add(repSub);
       await _seedDemoIfEmpty();
     } catch (_) {
       syncError = _netError;
@@ -969,10 +1050,14 @@ class Store extends ChangeNotifier {
 
   Future<String?> register(Rec r, String password) async {
     final id = (r['sid'] ?? '').trim();
-    if (id.isEmpty) return 'Student ID is required';
+    if (!isValidSid(id)) return sidError;
     if (users.containsKey(id)) return 'This ID is reserved';
     if ((r['name'] ?? '').trim().isEmpty) return 'Full Name is required';
     if ((r['phone'] ?? '').trim().isEmpty) return 'Phone Number is required';
+    if (!isValidPhone(r['phone'] ?? '') ||
+        !isValidPhone(r['guardian'] ?? '')) {
+      return phoneError;
+    }
     if (password.trim().length < 6) {
       return 'Password must be at least 6 characters';
     }
@@ -1022,20 +1107,31 @@ class Store extends ChangeNotifier {
 
   List<Rec> get myNotifications => notifications.where((n) {
         final t = n['target'] ?? '';
-        return t == 'all' || t == role || t == uid;
+        return t == 'all' ||
+            t == role ||
+            t == uid ||
+            (_reportCodes[uid]?.contains(t) ?? false);
       }).toList();
 
-  int get unreadNotifCount =>
-      myNotifications.where((n) => n['read'] != 'true').length;
+  // 'all' / role notifications are shared, so read state is kept per user
+  bool _isRead(Rec n) {
+    if (n['read'] == 'true') return true; // old records
+    final list = (n['readBy'] ?? '').replaceAll('[', '').replaceAll(']', '');
+    return list.split(', ').contains(uid);
+  }
+
+  int get unreadNotifCount => myNotifications.where((n) => !_isRead(n)).length;
 
   Future<void> markAllNotifsRead() async {
     for (final n in myNotifications) {
-      if (n['read'] != 'true' && n['_id'] != null) {
+      if (!_isRead(n) && n['_id'] != null) {
         try {
           await _db
               .collection('notifications')
               .doc(n['_id'])
-              .update({'read': 'true'});
+              .update({
+            'readBy': FieldValue.arrayUnion([uid])
+          });
         } catch (_) {}
       }
     }
@@ -1060,24 +1156,142 @@ class Store extends ChangeNotifier {
 
   void create(Mod m, Rec r) {
     final data = Map<String, String>.from(r)..remove('_id');
+    final byStudent = role == 'student';
     _db.collection(m.id).add(data).then((_) {
-      if (m.id == 'notices') {
-        addNotif(
-            target: 'all',
-            title: 'Notice: ${data['title'] ?? ''}',
-            body: data['body'] ?? '');
-      } else if (m.id == 'parcels' && (data['sid'] ?? '').isNotEmpty) {
-        addNotif(
-          target: data['sid']!,
-          title: 'Parcel Arrived at Main Gate',
-          body:
-              'Your ${data['courier'] ?? 'courier'} parcel is waiting at the security desk.',
-        );
-      }
+      _notifyCreated(m, data, byStudent);
     }).catchError((_) {
       syncError = _netError;
       notifyListeners();
     });
+  }
+
+  void _toStaff(List<String> targets, String title, String body) {
+    for (final t in targets) {
+      addNotif(target: t, title: title, body: body);
+    }
+  }
+
+  // SOS, gate pass request, sick request, anonymous report and noise report
+  // already send their own notification where they are submitted.
+  void _notifyCreated(Mod m, Rec d, bool byStudent) {
+    final sid = (d['sid'] ?? '').trim();
+    final name = d['name'] ?? sid;
+    const staff = ['admin', 'warden'];
+    if (m.id == 'notices') {
+      addNotif(
+          target: 'all',
+          title: 'Notice: ${d['title'] ?? ''}',
+          body: d['body'] ?? '');
+      return;
+    }
+    if (m.id == 'lostfound') {
+      addNotif(
+          target: 'all',
+          title: '${d['type']} item: ${d['item']}',
+          body: 'Location: ${d['location']}');
+      return;
+    }
+    if (byStudent) {
+      if (m.id == 'complaints') {
+        _toStaff(staff, 'New Complaint: ${d['category']}',
+            '$name (Room ${d['room']}): ${d['issue']}');
+      } else if (m.id == 'laundry') {
+        _toStaff(staff, 'Laundry Booking: $name',
+            '${d['facility']}, ${d['date']} ${d['slot']}');
+      } else if (m.id == 'studyroom' && d['type'] == 'Seat Reservation') {
+        _toStaff(staff, 'Study Seat Booking: $name',
+            '${d['seat']}, ${d['date']} ${d['slot']}');
+      } else if (m.id == 'roomswap') {
+        _toStaff(staff, 'Room Swap Request: $name',
+            '${d['currentRoom']} to ${d['desiredRoom']}');
+      }
+      return;
+    }
+    if (sid.isEmpty) return;
+    final msg = <String, List<String>>{
+      'parcels': [
+        'Parcel Arrived at Main Gate',
+        'Your ${d['courier'] ?? 'courier'} parcel is waiting at the security desk.'
+      ],
+      'payments': [
+        'Payment ${d['status']}',
+        '${d['month']}: BDT ${d['amount']}'
+      ],
+      'attendance': ['Attendance: ${d['status']}', 'Date: ${d['date']}'],
+      'visitors': [
+        'Visitor: ${d['visitor']}',
+        '${d['relation']}, in at ${d['inTime']}'
+      ],
+      'complaints': ['Complaint Logged', '${d['category']}: ${d['issue']}'],
+      'gatepass': [
+        'Gate Pass ${d['status']}',
+        'Pass ${d['code']} for ${d['destination']}'
+      ],
+      'assets': ['Room Asset Record: ${d['status']}', 'Room ${d['room']}'],
+      'sick': ['Sick Record: ${d['status']}', '${d['symptom']}'],
+      'laundry': [
+        'Laundry Slot ${d['status']}',
+        '${d['facility']}, ${d['date']} ${d['slot']}'
+      ],
+      'studyroom': [
+        'Study Room ${d['status']}',
+        '${d['seat']}, ${d['date']} ${d['slot']}'
+      ],
+    }[m.id];
+    if (msg != null) addNotif(target: sid, title: msg[0], body: msg[1]);
+  }
+
+  void _notifyUpdated(Mod m, Rec old, Rec d) {
+    if (m.id == 'notices') {
+      if (old['title'] != d['title'] || old['body'] != d['body']) {
+        addNotif(
+            target: 'all',
+            title: 'Notice Updated: ${d['title'] ?? ''}',
+            body: d['body'] ?? '');
+      }
+      return;
+    }
+    final status = d['status'] ?? '';
+    if (m.id == 'whistleblower') {
+      if (status != old['status'] || old['adminReply'] != d['adminReply']) {
+        addNotif(
+          target: d['trackCode'] ?? '',
+          title: 'Anonymous Report: $status',
+          body: d['adminReply'] ?? '',
+        );
+      }
+      return;
+    }
+    final sid = (d['sid'] ?? '').trim();
+    // no notification for the user's own action
+    if (sid.isEmpty || sid == uid || status == old['status']) return;
+    if (m.id == 'students' || m.id == 'requests') {
+      return;
+    }
+    if (m.id == 'roomswap') {
+      // 'Approved' is sent by approveRoomSwap()
+      if (status == 'Matched' || status == 'Rejected') {
+        addNotif(
+            target: sid,
+            title: 'Room Swap $status',
+            body: 'Your request for ${d['desiredRoom']} is now $status.');
+      }
+      return;
+    }
+    addNotif(
+      target: sid,
+      title: '${m.title}: $status',
+      body: m.id == 'gatepass'
+          ? 'Your pass ${d['code']} for ${d['destination']} is now $status.'
+          : 'Your record status changed to $status.',
+    );
+    if (m.id == 'gatepass' && status == 'Approved') {
+      addNotif(
+        target: 'guard',
+        title: 'Approved Gate Pass: ${d['code']}',
+        body: '${d['name']} (Room ${d['room']}) approved to exit.',
+      );
+    }
   }
 
   void save(Mod m, Rec r) {
@@ -1087,6 +1301,8 @@ class Store extends ChangeNotifier {
       return;
     }
     final data = Map<String, String>.from(r)..remove('_id');
+    final old = _last['${m.id}/$id'];
+    if (old != null) _notifyUpdated(m, old, data);
     _db.collection(m.id).doc(id).set(data).catchError((_) {
       syncError = _netError;
       notifyListeners();
@@ -1121,7 +1337,11 @@ class Store extends ChangeNotifier {
 
   String? createStudentDirectly(Rec stu) {
     final sid = (stu['sid'] ?? '').trim();
-    if (sid.isEmpty) return 'Student ID is required';
+    if (!isValidSid(sid)) return sidError;
+    if (!isValidPhone(stu['phone'] ?? '') ||
+        !isValidPhone(stu['guardian'] ?? '')) {
+      return phoneError;
+    }
     if (mods['students']!.rows.any((r) => r['sid'] == sid)) {
       return 'Student ID $sid already exists';
     }
@@ -1247,29 +1467,14 @@ class Store extends ChangeNotifier {
       'code': code,
       'status': 'Pending',
     });
-    addNotif(
-      target: 'warden',
-      title: 'Gate Pass Request (${stu?['name'] ?? uid})',
-      body: 'Destination: ${destination.trim()} ($code)',
-    );
+    _toStaff(['admin', 'warden'], 'Gate Pass Request (${stu?['name'] ?? uid})',
+        'Destination: ${destination.trim()} ($code)');
     return null;
   }
 
   void updateGatePassStatus(Rec r, String newStatus) {
     r['status'] = newStatus;
     save(mods['gatepass']!, r);
-    addNotif(
-      target: r['sid'] ?? '',
-      title: 'Gate Pass $newStatus',
-      body: 'Your pass ${r['code']} for ${r['destination']} is now $newStatus.',
-    );
-    if (newStatus == 'Approved') {
-      addNotif(
-        target: 'guard',
-        title: 'Approved Gate Pass: ${r['code']}',
-        body: '${r['name']} (Room ${r['room']}) approved to exit.',
-      );
-    }
   }
 
   Future<String> submitAnonymousReport({
@@ -1287,6 +1492,11 @@ class Store extends ChangeNotifier {
       'status': 'Received',
       'adminReply': 'Pending admin review',
     });
+    if (role == 'student') {
+      _db.collection('my_reports').doc(_pid(uid)).set({
+        'codes': FieldValue.arrayUnion([code])
+      }, SetOptions(merge: true)).catchError((_) {});
+    }
     addNotif(
       target: 'admin',
       title: 'Confidential Anonymous Report',
@@ -1385,11 +1595,8 @@ class Store extends ChangeNotifier {
       'status': 'Active',
     });
     if (type == 'Quiet Hours Report') {
-      addNotif(
-        target: 'warden',
-        title: 'Quiet Hours Noise Report',
-        body: 'Reported by ${stu?['name'] ?? uid}: ${note.trim()}',
-      );
+      _toStaff(['admin', 'warden'], 'Quiet Hours Noise Report',
+          'Reported by ${stu?['name'] ?? uid}: ${note.trim()}');
     }
     return null;
   }
