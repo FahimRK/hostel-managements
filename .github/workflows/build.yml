@@ -15,6 +15,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.4'
       - run: flutter create . --platforms=android
       - run: flutter pub get
       - name: Android network + minSdk for Firebase
