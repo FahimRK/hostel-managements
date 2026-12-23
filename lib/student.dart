@@ -172,7 +172,9 @@ class _StudentHomeState extends State<StudentHome> {
 
   // ---------- DASHBOARD ----------
   Widget _buildDashboard(Store s, Rec? stu) {
-    final notices = s.mods['notices']!.rows;
+    // newest first
+    final notices = [...s.mods['notices']!.rows]
+      ..sort((a, b) => (b['date'] ?? '').compareTo(a['date'] ?? ''));
     final myParcels = s.mods['parcels']!
         .rows
         .where((p) => p['sid'] == s.uid && p['status'] == 'At Gate')
@@ -339,12 +341,10 @@ class _StudentHomeState extends State<StudentHome> {
                   boxShadow: softShadow),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
-                child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(width: 5, color: accent),
-                      Expanded(
-                        child: ExpansionTile(
+                child: Material(
+                  color: Colors.white,
+                  shape: Border(left: BorderSide(color: accent, width: 5)),
+                  child: ExpansionTile(
                           shape: const RoundedRectangleBorder(
                               borderRadius: BorderRadius.all(
                                   Radius.circular(0))),
@@ -374,8 +374,7 @@ class _StudentHomeState extends State<StudentHome> {
                                         fontSize: 13, height: 1.5))),
                           ],
                         ),
-                      ),
-                    ]),
+                ),
               ),
             );
           }),
@@ -1636,7 +1635,7 @@ class _StudentHomeState extends State<StudentHome> {
                             fontSize: 20, fontWeight: FontWeight.w800)),
                   ]),
                   const SizedBox(height: 4),
-                  const Text('Your identity is NEVER stored.',
+                  const Text('Staff cannot see your name or ID on this report.',
                       style: TextStyle(color: muted, fontSize: 12)),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
@@ -1688,6 +1687,18 @@ class _StudentHomeState extends State<StudentHome> {
                     ),
                   ),
                   const Divider(height: 24),
+                  if (s.myReports.isNotEmpty) ...[
+                    const Text('My Reports',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    ...s.myReports.map((r) => ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title:
+                              Text('${r['category']} • ${r['trackCode']}'),
+                          subtitle: Text('Reply: ${r['adminReply'] ?? ''}'),
+                          trailing: _statusBadge(r['status'] ?? ''),
+                        )),
+                    const Divider(height: 24),
+                  ],
                   const Text('Track Report',
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
@@ -2192,7 +2203,7 @@ class _StudentHomeState extends State<StudentHome> {
       'Claimed', 'Active', 'Available', 'Action Taken'
     };
     const danger = {
-      'Due', 'Absent', 'Rejected', 'Blocked', 'Issue Noted', 'Full'
+      'Cancelled', 'Due', 'Absent', 'Rejected', 'Blocked', 'Issue Noted', 'Full'
     };
     final Color bgC, fgC;
     if (danger.contains(status)) {
